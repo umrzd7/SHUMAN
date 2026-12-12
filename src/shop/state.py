@@ -14,8 +14,9 @@ KEY = "shuman."
 
 
 class Store:
-    def __init__(self, page):
+    def __init__(self, page, kv=None):
         self.page = page
+        self.kv = kv or page.client_storage
         self.cart = self._load("cart", [])          # [{pid, color, size, qty}]
         self.favorites = self._load("favs", [])     # [pid]
         self.orders = self._load("orders", [])      # [{...}]
@@ -41,7 +42,7 @@ class Store:
     # --- storage ---------------------------------------------------------
     def _load(self, name, default):
         try:
-            raw = self.page.client_storage.get(KEY + name)
+            raw = self.kv.get(KEY + name)
             if raw is None:
                 return default
             value = json.loads(raw) if isinstance(raw, str) else raw
@@ -51,7 +52,7 @@ class Store:
 
     def _save(self, name, value):
         try:
-            self.page.client_storage.set(KEY + name, json.dumps(value, ensure_ascii=False))
+            self.kv.set(KEY + name, json.dumps(value, ensure_ascii=False))
         except Exception:
             pass
 

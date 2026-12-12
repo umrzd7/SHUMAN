@@ -13,8 +13,9 @@ PROFILE_KEYS = ("name", "phone", "city", "address")
 
 
 class Cloud:
-    def __init__(self, page, store):
+    def __init__(self, page, store, kv=None):
         self.page = page
+        self.kv = kv or page.client_storage
         self.store = store
         self.last_error = ""
         self.session = self._get("session", None)
@@ -25,7 +26,7 @@ class Cloud:
     # --- storage helpers -------------------------------------------------
     def _get(self, name, default):
         try:
-            raw = self.page.client_storage.get(K + name)
+            raw = self.kv.get(K + name)
             return json.loads(raw) if isinstance(raw, str) else (raw if raw is not None else default)
         except Exception:
             return default
@@ -33,9 +34,9 @@ class Cloud:
     def _set(self, name, value):
         try:
             if value is None:
-                self.page.client_storage.remove(K + name)
+                self.kv.remove(K + name)
             else:
-                self.page.client_storage.set(K + name, json.dumps(value, ensure_ascii=False))
+                self.kv.set(K + name, json.dumps(value, ensure_ascii=False))
         except Exception:
             pass
 

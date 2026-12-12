@@ -10,6 +10,7 @@ from .admin import AdminPanel
 from .data import (BY_ID, CATEGORIES, COLOR_INFO, PRODUCTS, SIZE_GUIDE_PANTS, SIZE_GUIDE_TOPS,
                    discount_percent, image_for)
 from .state import Store, order_text
+from .storage import KV
 from .sync import ORDER_STATUSES, Cloud
 from .theme import (FAST, HERO_GRADIENTS, MAX_WIDTH, NORMAL, SPRING, C, app_theme, badge, card, chip,
                     circle_button, field, ghost_button, label, money, primary_button, set_dark, shadow,
@@ -39,9 +40,10 @@ def filled(value):
 
 
 class ShumanApp:
-    def __init__(self, page: ft.Page):
+    def __init__(self, page: ft.Page, kv=None):
         self.page = page
-        self.store = Store(page)
+        self.kv = kv or KV(page)
+        self.store = Store(page, self.kv)
         self.IC = IC
         self.category = "all"
         self.sort = "popular"
@@ -68,7 +70,7 @@ class ShumanApp:
 
         self.dark = self._pref("dark", False) is True
         set_dark(self.dark)
-        self.cloud = Cloud(page, self.store)
+        self.cloud = Cloud(page, self.store, self.kv)
         self.admin = AdminPanel(self)
 
         page.title = f"{config.BRAND} — {config.TAGLINE}"
@@ -81,14 +83,14 @@ class ShumanApp:
     # ------------------------------------------------------------- settings
     def _pref(self, name, default):
         try:
-            v = self.page.client_storage.get("shuman.pref." + name)
+            v = self.kv.get("shuman.pref." + name)
             return default if v is None else v
         except Exception:
             return default
 
     def _set_pref(self, name, value):
         try:
-            self.page.client_storage.set("shuman.pref." + name, value)
+            self.kv.set("shuman.pref." + name, value)
         except Exception:
             pass
 
@@ -1882,7 +1884,15 @@ class ShumanApp:
         )
 
 
-def main(page: ft.Page):
-    app = ShumanApp(page)
+async def main(page: ft.Page):
+    kv = KV(page)
+    await kv.preload()  # дар веб — пеш аз сохтани экран
+    app = ShumanApp(page, kv)
     app.refresh()
-    app.bg(app.initial_sync)
+    if remote.IS_WEB:
+        async def later():
+            await asyncio.sleep(1.2)  # аввал экран ва аниматсия, баъд шабака
+            app.initial_sync()
+        asyncio.ensure_future(later())
+    else:
+        app.bg(app.initial_sync)

@@ -46,9 +46,21 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ env.FLET_VERSION }}
       - run: pip install flet==${{ env.FLET_VERSION }}
       - name: flet build apk
-        run: flet build apk --build-version 2.0.${{ github.run_number }} --build-number ${{ github.run_number }} -v
+        # Такрор ҳангоми хатои шабака (масалан 429 аз Gradle)
+        run: |
+          for i in 1 2 3; do
+            flet build apk --build-version 2.0.${{ github.run_number }} --build-number ${{ github.run_number }} -v && break
+            echo "Кӯшиши $i нашуд, интизорӣ..."; sleep 90
+          done
+          ls build/apk/*.apk
       - name: Ном гузоштан
         run: |
           mkdir -p out
@@ -70,7 +82,13 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
       - run: pip install flet==${{ env.FLET_VERSION }}
       - name: flet build windows
-        run: flet build windows --build-version 2.0.${{ github.run_number }} --build-number ${{ github.run_number }} -v
+        shell: bash
+        run: |
+          for i in 1 2 3; do
+            flet build windows --build-version 2.0.${{ github.run_number }} --build-number ${{ github.run_number }} -v && break
+            echo "retry $i"; sleep 90
+          done
+          ls build/windows
       - name: Zip
         shell: pwsh
         run: |
