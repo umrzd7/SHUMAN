@@ -179,6 +179,7 @@ class ShumanApp:
         if abs(w - self._last_width) > 60:
             self._last_width = w
             self.dirty = True
+            self.shell = None
             self.refresh()
 
     def bg(self, fn):
@@ -283,7 +284,7 @@ class ShumanApp:
                 pass
 
     def bump_badge(self):
-        b = self.cart_badge
+        b = getattr(self, "cart_center", None)
         if b is None:
             return
 
@@ -372,12 +373,12 @@ class ShumanApp:
             content=ft.Container(), transition=ft.AnimatedSwitcherTransition.FADE,
             duration=280, reverse_duration=140, switch_in_curve=EASE, switch_out_curve=EASE,
         )
-        self.nav = self.build_nav()
+        self.nav = self.build_nav()  # self._nav_w
         self.shell = ft.View(
             route="/", bgcolor=C.BG, padding=0,
             controls=[ft.SafeArea(ft.Stack([
                 ft.Container(self.body, left=0, right=0, top=0, bottom=0),
-                ft.Container(self.nav, left=0, right=0, bottom=0, alignment=ft.alignment.bottom_center),
+                ft.Container(self.nav, left=max(0, (self.width - self._nav_w) / 2), bottom=0),
             ], expand=True), expand=True)],
         )
         self.shell_tab = None
@@ -410,20 +411,14 @@ class ShumanApp:
         self.nav_refs = {}
         for route, ic, ic_on, name in items:
             if route == "/cart":
-                self.cart_badge = ft.Container(
-                    ft.Text("0", size=10, color="#FFFFFF", weight=ft.FontWeight.W_800),
-                    bgcolor=C.ACCENT, width=20, height=20, border_radius=10, alignment=ft.alignment.center,
-                    right=-2, top=-2, visible=False, animate_scale=FAST, border=ft.border.all(2, C.SURFACE),
-                )
+                self.cart_badge = ft.Badge(text="0", bgcolor=C.ACCENT, text_color="#FFFFFF", label_visible=False)
                 center = ft.Container(
-                    ft.Stack([
-                        ft.Container(ft.Icon(IC.SHOPPING_BAG_OUTLINED, color=C.ON_PRIMARY, size=24), width=54,
-                                     height=54, border_radius=27, bgcolor=C.PRIMARY, alignment=ft.alignment.center,
-                                     shadow=[ft.BoxShadow(blur_radius=18, color="#40103D2E", offset=ft.Offset(0, 6))]),
-                        self.cart_badge,
-                    ], width=58, height=58),
-                    on_click=lambda e: self.go("/cart"), tooltip="Сабад", animate_scale=FAST,
+                    ft.Icon(IC.SHOPPING_BAG_OUTLINED, color=C.ON_PRIMARY, size=24), width=56, height=56,
+                    border_radius=28, bgcolor=C.PRIMARY, alignment=ft.alignment.center, badge=self.cart_badge,
+                    shadow=[ft.BoxShadow(blur_radius=18, color="#40103D2E", offset=ft.Offset(0, 6))],
+                    on_click=lambda e: self.go("/cart"), tooltip="Сабад", animate_scale=SPRING,
                 )
+                self.cart_center = center
                 self.nav_refs[route] = (center, None, None, None)
                 cells.append(ft.Container(center, expand=1, alignment=ft.alignment.center))
                 continue
@@ -437,13 +432,15 @@ class ShumanApp:
             )
             self.nav_refs[route] = (cell, pill, ico, txt, ic, ic_on)
             cells.append(cell)
+        bar_w = min(self.width - 24, 560)
+        self._nav_w = bar_w + 24
         bar = ft.Container(
             ft.Row(cells, alignment=ft.MainAxisAlignment.SPACE_AROUND,
                    vertical_alignment=ft.CrossAxisAlignment.CENTER),
             bgcolor=C.SURFACE, border_radius=30, height=72, shadow=shadow(1.2),
-            padding=ft.padding.symmetric(horizontal=6), width=min(self.width - 24, 560),
+            padding=ft.padding.symmetric(horizontal=6), width=bar_w,
         )
-        return ft.Container(bar, padding=ft.padding.only(left=12, right=12, bottom=12), alignment=ft.alignment.center)
+        return ft.Container(bar, padding=ft.padding.only(left=12, right=12, bottom=12), width=self._nav_w)
 
     def update_nav(self, active):
         for route, ref in self.nav_refs.items():
@@ -459,8 +456,8 @@ class ShumanApp:
             txt.weight = ft.FontWeight.W_800 if on else ft.FontWeight.W_600
         n = self.store.cart_count
         if self.cart_badge is not None:
-            self.cart_badge.visible = n > 0
-            self.cart_badge.content.value = str(n) if n < 100 else "99+"
+            self.cart_badge.label_visible = n > 0
+            self.cart_badge.text = str(n) if n < 100 else "99+"
 
     def sub_view(self, route, heading, body, bottom=None, actions=None):
         controls = [body]
@@ -545,12 +542,15 @@ class ShumanApp:
             width=width, animate_scale=FAST,
             on_click=lambda e: self.go(f"/product/{p['id']}"),
             content=ft.Column([
-                ft.Stack([
-                    ft.Container(height=img_h, border_radius=22, bgcolor=C.SURFACE_2,
-                                 image=ft.DecorationImage(src=image_for(p), fit=ft.ImageFit.COVER)),
-                    ft.Container(tag, left=10, top=10) if tag else ft.Container(),
-                    ft.Container(self.fav_button(p, 34), right=8, top=8),
-                ], height=img_h),
+                ft.Container(
+                    ft.Row([tag or ft.Container(), self.fav_button(p, 34)],
+                           alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                           vertical_alignment=ft.CrossAxisAlignment.START),
+                    height=img_h, border_radius=22, bgcolor=C.SURFACE_2, padding=8,
+                    alignment=ft.alignment.top_center,
+                    image=ft.DecorationImage(src=image_for(p), fit=ft.ImageFit.COVER),
+                    on_click=lambda e: self.go(f"/product/{p['id']}"),
+                ),
                 ft.Container(ft.Column([
                     ft.Text(cat, size=11, color=C.SUB, max_lines=1),
                     ft.Text(p["name"], size=14, weight=ft.FontWeight.W_700, color=C.TEXT, max_lines=1,
@@ -1006,15 +1006,15 @@ class ShumanApp:
         cat = next((c["name"] for c in CATEGORIES if c["id"] == p["category"]), "")
         d = discount_percent(p)
 
+        header = ft.Row([
+            circle_button(IC.ARROW_BACK_ROUNDED, self.back, 44, tooltip="Бозгашт"),
+            ft.Text(cat, size=14, weight=ft.FontWeight.W_700, color=C.SUB, expand=True,
+                    text_align=ft.TextAlign.CENTER),
+            self.fav_button(p, 44),
+        ])
         gallery = ft.Container(
-            ft.Stack([
-                ft.Container(img_switch, left=0, right=0, top=0, bottom=0),
-                ft.Container(circle_button(IC.ARROW_BACK_ROUNDED, self.back, 44), left=16, top=12),
-                ft.Container(self.fav_button(p, 44), right=16, top=12),
-                ft.Container(badge(f"−{d}%", C.DANGER), left=16, bottom=16) if d else ft.Container(),
-            ]),
-            height=img_h, border_radius=ft.border_radius.only(bottom_left=34, bottom_right=34) if not self.wide else 30,
-            clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
+            img_switch, height=img_h, border_radius=30, clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
+            bgcolor=C.SURFACE_2,
         )
 
         stepper = ft.Container(ft.Row([
@@ -1026,7 +1026,8 @@ class ShumanApp:
 
         info = ft.Column([
             self.enter(ft.Column([
-                label(cat),
+                ft.Row([label(cat), badge(f"−{d}%", C.DANGER) if d else ft.Container()],
+                       alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
                 ft.Text(p["name"], size=26, weight=ft.FontWeight.W_900, color=C.TEXT),
                 self.price_row(p, 22),
             ], spacing=6), 0),
@@ -1063,13 +1064,13 @@ class ShumanApp:
         extra = [self.section("Шояд писанд ояд"), self.product_grid(related, animate=False)] if related else []
         if self.wide:
             main = ft.Container(ft.Column([
+                header,
                 ft.Row([ft.Container(gallery, expand=1), ft.Container(info, expand=1)], spacing=36,
                        vertical_alignment=ft.CrossAxisAlignment.START),
-                *extra], spacing=24), padding=ft.padding.only(left=side, right=side, top=16, bottom=40))
+                *extra], spacing=20), padding=ft.padding.only(left=side, right=side, top=12, bottom=40))
         else:
-            main = ft.Column([gallery, ft.Container(ft.Column([info, *extra], spacing=24),
-                                                    padding=ft.padding.only(left=18, right=18, top=20, bottom=40))],
-                             spacing=0)
+            main = ft.Container(ft.Column([header, gallery, info, *extra], spacing=20),
+                                padding=ft.padding.only(left=16, right=16, top=10, bottom=40))
 
         bottom = ft.Container(
             ft.Row([stepper, add_btn], spacing=12),
