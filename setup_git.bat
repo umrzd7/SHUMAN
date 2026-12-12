@@ -11,7 +11,7 @@ where git >nul 2>nul || ( echo Git not found. Install from https://git-scm.com &
 
 if not exist ".git" git init -b main
 git add -A
-git commit -m "SHUMAN 2.0: new design, animations, dark mode"
+git commit -m "SHUMAN 2.1: secure server-side orders, roles, stock"
 
 git remote get-url origin >nul 2>nul || git remote add origin %REMOTE%
 git branch -M main

@@ -7,7 +7,57 @@ import urllib.parse
 from . import config, remote
 from .data import BY_ID, DEFAULT_PRODUCTS, normalize_product, set_products, to_row
 
-ORDER_STATUSES = ["Қабул шуд", "Тасдиқ шуд", "Дар роҳ", "Расонида шуд", "Бекор шуд"]
+# Ҳолатҳои фармоиш: рамзи сервер -> номи тоҷикӣ
+STATUS_LABELS = {
+    "new": "Қабул шуд", "confirmed": "Тасдиқ шуд", "processing": "Омода мешавад", "packed": "Бастабандӣ шуд",
+    "shipped": "Дар роҳ", "delivered": "Расонида шуд", "cancelled": "Бекор шуд", "returned": "Баргардонида шуд",
+}
+STATUS_CODES = {v: k for k, v in STATUS_LABELS.items()}
+ORDER_STATUSES = list(STATUS_LABELS.values())
+# Гузаришҳои иҷозатдодашуда (ҳамон қоидаи сервер)
+NEXT_STATUSES = {
+    "new": ["confirmed", "cancelled"], "confirmed": ["processing", "packed", "shipped", "cancelled"],
+    "processing": ["packed", "shipped", "cancelled"], "packed": ["shipped", "cancelled"],
+    "shipped": ["delivered", "returned", "cancelled"], "delivered": ["returned"], "cancelled": [], "returned": [],
+}
+CUSTOMER_STEPS = ["Қабул шуд", "Тасдиқ шуд", "Дар роҳ", "Расонида шуд"]
+_STEP_OF = {"new": 0, "confirmed": 1, "processing": 1, "packed": 1, "shipped": 2, "delivered": 3}
+
+ORDER_ERRORS = {
+    "out_of_stock": "Баъзе андозаҳо ё рангҳо дигар дар анбор нестанд. Сабадро санҷед.",
+    "product_unavailable": "Баъзе маҳсулот дигар фурӯхта намешавад. Онро аз сабад хориҷ кунед.",
+    "invalid_name": "Номро дуруст нависед.",
+    "invalid_phone": "Рақами телефонро дуруст нависед.",
+    "invalid_address": "Суроғаро пурра нависед.",
+    "invalid_city": "Шаҳрро интихоб кунед.",
+    "invalid_qty": "Миқдори маҳсулот нодуруст аст.",
+    "invalid_items": "Сабад холӣ аст.",
+    "promo_invalid": "Рамзи тахфиф эътибор надорад.",
+    "promo_min_total": "Барои ин рамз маблағи фармоиш кам аст.",
+    "too_many_orders": "Аз ин рақам фармоиш зиёд аст. Каме дертар кӯшиш кунед ё ба мо занг занед.",
+}
+
+
+def status_label(code):
+    return STATUS_LABELS.get(code, code or STATUS_LABELS["new"])
+
+
+def step_index(label):
+    return _STEP_OF.get(STATUS_CODES.get(label, ""), 0)
+
+
+class OrderError(Exception):
+    """Сервер фармоишро қабул накард (паём барои мизоҷ)."""
+
+
+def order_error_text(err):
+    msg = str(getattr(err, "message", err) or "")
+    for k, v in ORDER_ERRORS.items():
+        if msg.startswith(k):
+            return v
+    if getattr(err, "status", None) == 0:
+        return "Интернет нест. Пайвастро санҷед ва боз кӯшиш кунед — сабади шумо нигоҳ дошта шуд."
+    return "Фармоиш фиристода нашуд. Боз кӯшиш кунед."
 K = "shuman."
 PROFILE_KEYS = ("name", "phone", "city", "address")
 
@@ -208,41 +258,41 @@ class Cloud:
             return False
 
     # --- фармоишҳо -------------------------------------------------------
-    @staticmethod
-    def _order_row(o):
-        return {
-            "number": o["number"], "status": ORDER_STATUSES[0], "customer": o["customer"],
-            "items": o["items"], "subtotal": o["subtotal"], "discount": o.get("discount", 0),
-            "promo": o.get("promo", ""), "delivery": o.get("delivery", 0), "total": o["total"],
-        }
-
     def submit_order(self, order):
+        """Фармоишро ба сервер мефиристад. Нарх, тахфиф ва расониданро сервер ҳисоб мекунад.
+        Танҳо вақте True бармегардонад, ки сервер фармоишро сабт кард; дар хато OrderError мебарорад."""
         if not self.enabled:
-            return False
+            raise OrderError("Мағоза ба сервер пайваст нест.")
+        token = None
+        if self.logged_in:
+            try:
+                token = self.token()
+            except remote.ApiError:
+                token = None
+        c = order["customer"]
+        args = {
+            "p_token": order["token"],
+            "p_items": [{"product_id": i["pid"], "color": i["color"], "size": i["size"], "qty": i["qty"]}
+                        for i in order["items"]],
+            "p_customer": {k: c.get(k, "") for k in ("name", "phone", "city", "address", "comment")} | {"payment": "cash"},
+            "p_promo": order.get("promo") or "",
+        }
         try:
-            token = None
-            if self.logged_in:
-                try:
-                    token = self.token()
-                except remote.ApiError:
-                    token = None
-            remote.insert("orders", self._order_row(order), token=token)
-            order["synced"] = True
+            r = remote.rpc("create_order", args, token=token)
         except remote.ApiError as e:
-            order["synced"] = e.status == 409  # аллакай ҳаст
-        except Exception:
-            order["synced"] = False
-        self.store.save_all()
-        if order["synced"]:
-            self.push_profile()
-        return order["synced"]
+            raise OrderError(order_error_text(e)) from e
+        if not isinstance(r, dict) or not r.get("number"):
+            raise OrderError("Ҷавоби сервер нодуруст аст. Боз кӯшиш кунед.")
+        order.update(number=r["number"], status=status_label(r.get("status")), synced=True)
+        for k in ("total", "subtotal", "discount", "delivery"):
+            if k in r:
+                order[k] = int(r[k])
+        return True
 
     def push_pending(self):
-        if not self.enabled:
-            return
-        for o in self.store.orders:
-            if not o.get("synced"):
-                self.submit_order(o)
+        """Фармоишҳои кӯҳна (версияи пешин), ки фиристода нашуда буданд, такроран фиристода намешаванд:
+        нарх ва анбор метавонад иваз шуда бошад. Онҳо дар рӯйхат бо ишора мемонанд."""
+        return
 
     def fetch_statuses(self):
         """Ҳолати фармоишҳоро нав мекунад; корбари воридшуда фармоишҳояшро аз дигар дастгоҳҳо ҳам мегирад."""
@@ -259,25 +309,25 @@ class Cloud:
                     o = known.get(r.get("number"))
                     if o is None:
                         self.store.orders.append({
-                            "number": r["number"], "date": _fmt(r.get("created_at")), "status": r.get("status", ""),
+                            "number": r["number"], "date": _fmt(r.get("created_at")), "status": status_label(r.get("status")),
                             "synced": True, "customer": r.get("customer") or {}, "items": r.get("items") or [],
                             "subtotal": r.get("subtotal") or 0, "discount": r.get("discount") or 0,
                             "promo": r.get("promo") or "", "delivery": r.get("delivery") or 0,
                             "total": r.get("total") or 0,
                         })
                         changed = True
-                    elif r.get("status") and r["status"] != o.get("status"):
-                        o["status"] = r["status"]
+                    elif r.get("status") and status_label(r["status"]) != o.get("status"):
+                        o["status"] = status_label(r["status"])
                         changed = True
                 if changed:
                     self.store.orders.sort(key=lambda o: _sortkey(o.get("date", "")), reverse=True)
             except Exception:
                 pass
-        nums = [o["number"] for o in self.store.orders if o.get("synced")]
-        if nums:
+        tokens = [o["token"] for o in self.store.orders if o.get("synced") and o.get("token")]
+        if tokens:
             try:
-                rows = remote.rpc("order_statuses", {"nums": nums[:100]}) or []
-                st = {r["number"]: r["status"] for r in rows if isinstance(r, dict)}
+                rows = remote.rpc("orders_by_tokens", {"p_tokens": tokens[:100]}) or []
+                st = {r["number"]: status_label(r["status"]) for r in rows if isinstance(r, dict)}
                 for o in self.store.orders:
                     if o["number"] in st and st[o["number"]] != o.get("status"):
                         o["status"] = st[o["number"]]
@@ -301,14 +351,19 @@ class Cloud:
     def admin_orders(self, status=None):
         q = "select=*&order=created_at.desc&limit=200"
         if status:
-            q += "&status=eq." + urllib.parse.quote(status)
-        return self._authed(remote.select, "orders", q)
+            q += "&status=eq." + urllib.parse.quote(STATUS_CODES.get(status, status))
+        rows = self._authed(remote.select, "orders", q) or []
+        for r in rows:
+            r["status_code"] = r.get("status") or "new"
+            r["status"] = status_label(r["status_code"])
+        return rows
 
-    def set_order_status(self, order_id, status):
-        self._authed(remote.update, "orders", {"id": order_id}, {"status": status})
+    def set_order_status(self, order_id, status, note=""):
+        code = STATUS_CODES.get(status, status)
+        self._authed(remote.rpc, "admin_set_order_status", {"p_order": order_id, "p_status": code, "p_note": note})
 
-    def delete_order(self, order_id):
-        self._authed(remote.delete, "orders", {"id": order_id})
+    def record_payment(self, order_id, amount):
+        self._authed(remote.rpc, "admin_record_payment", {"p_order": order_id, "p_amount": int(amount)})
 
     def admin_products(self):
         rows = self._authed(remote.select, "products", "select=*&order=sort.asc,name.asc")

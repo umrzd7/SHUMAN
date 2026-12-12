@@ -11,7 +11,7 @@ from .data import (BY_ID, CATEGORIES, COLOR_INFO, PRODUCTS, SIZE_GUIDE_PANTS, SI
                    discount_percent, image_for)
 from .state import Store, order_text
 from .storage import KV
-from .sync import ORDER_STATUSES, Cloud
+from .sync import CUSTOMER_STEPS, Cloud, OrderError, step_index
 from .theme import (FAST, HERO_GRADIENTS, MAX_WIDTH, NORMAL, SPRING, C, app_theme, badge, card, chip,
                     circle_button, field, ghost_button, label, money, primary_button, set_dark, shadow,
                     soft_button, text, title)
@@ -1325,6 +1325,10 @@ class ShumanApp:
 
         paint_pay()
 
+        submit_btn = primary_button("Тасдиқи фармоиш", lambda e: submit(e), IC.CHECK_ROUNDED)
+        submit_content = submit_btn.content
+        self.submitting = False
+
         def submit(e):
             ok = True
             digits = "".join(ch for ch in f["phone"] if ch.isdigit())
@@ -1341,19 +1345,43 @@ class ShumanApp:
                 self.page.update()
                 self.toast("Майдонҳои сурхро пур кунед", C.DANGER)
                 return
+            if self.submitting:
+                return
             label_ = dict(config.PAYMENT_METHODS).get(f["payment"], "")
-            order = st.place_order({
+            customer = {
                 "name": f["name"].strip(), "phone": f["phone"].strip(), "city": f["city"],
                 "address": f["address"].strip(), "comment": f["comment"].strip(),
-                "payment": f["payment"], "payment_label": label_,
-            })
-            f["comment"] = ""
+                "payment": "cash", "payment_label": label_,
+            }
+            # Як калиди махфӣ барои ин фармоиш: пахши такрорӣ ё такрори шабака фармоиши дукарата намесозад.
+            sig = repr((customer, [(i["pid"], i["color"], i["size"], i["qty"]) for i in st.cart], st.promo))
+            if f.get("sig") != sig:
+                f["sig"], f["token"] = sig, None
+            order = st.draft_order(customer, f.get("token"))
+            f["token"] = order["token"]
+            if not self.cloud.enabled:
+                self.toast("Мағоза ҳоло ба сервер пайваст нест. Фармоиш фиристода нашуд.", C.DANGER)
+                return
+            self.submitting = True
+            submit_btn.disabled = True
+            submit_btn.content = ft.Row([ft.ProgressRing(width=18, height=18, stroke_width=2.4, color=C.ON_PRIMARY),
+                                         ft.Text("Фиристода мешавад…", color=C.ON_PRIMARY, weight=ft.FontWeight.W_700)],
+                                        alignment=ft.MainAxisAlignment.CENTER, spacing=10)
+            self.page.update()
+            try:
+                self.cloud.submit_order(order)
+            except OrderError as err:
+                self.submitting = False
+                submit_btn.disabled = False
+                submit_btn.content = submit_content
+                self.page.update()
+                self.toast(str(err), C.DANGER)
+                return
+            self.submitting = False
+            st.commit_order(order, customer)
+            f["comment"], f["sig"], f["token"] = "", None, None
             self.dirty = True
-            if self.cloud.enabled:
-                try:
-                    self.cloud.submit_order(order)
-                except Exception:  # фармоиш дар дастгоҳ мемонад ва баъд фиристода мешавад
-                    pass
+            self.cloud.push_profile()
             self.go(f"/success/{order['number']}")
 
         def section(ic, head, *controls):
@@ -1387,7 +1415,7 @@ class ShumanApp:
         )
         bottom = ft.Row([
             ft.Column([ft.Text("Ҳамагӣ", size=12, color=C.SUB), total_t], spacing=0, tight=True),
-            ft.Container(primary_button("Тасдиқи фармоиш", submit, IC.CHECK_ROUNDED), expand=True),
+            ft.Container(submit_btn, expand=True),
         ], spacing=16)
         return self.sub_view("/checkout", "Расмиятдарорӣ", body, bottom)
 
@@ -1600,8 +1628,8 @@ class ShumanApp:
                 pass
             self.open_url(f"https://t.me/{config.TELEGRAM}")
 
-        info = ("Фармоиш ба мағоза фиристода шуд. Менеҷер ба зудӣ барои тасдиқ занг мезанад."
-                if sent else "Фармоиш нигоҳ дошта шуд ва ҳангоми пайдо шудани интернет худкор ба мағоза меравад.")
+        info = ("Фармоиш дар мағоза сабт шуд. Менеҷер ба зудӣ барои тасдиқ занг мезанад."
+                if sent else "Ин фармоиш ба мағоза нарасидааст. Лутфан ба мо занг занед.")
         buttons = []
         if filled(config.WHATSAPP):
             buttons.append(soft_button("Нусха ба WhatsApp", wa, IC.CHAT_ROUNDED))
@@ -1660,7 +1688,7 @@ class ShumanApp:
                                         "Ба каталог", lambda e: self.go("/catalog")))
             return self.sub_view("/orders", "Фармоишҳои ман", body)
 
-        steps = ORDER_STATUSES[:4]
+        steps = CUSTOMER_STEPS
 
         def details(o):
             dlg = ft.AlertDialog(
@@ -1676,12 +1704,13 @@ class ShumanApp:
         rows = []
         for i, o in enumerate(st.orders):
             status = o.get("status") or steps[0]
-            cancelled = status == "Бекор шуд"
-            idx = steps.index(status) if status in steps else 0
+            cancelled = status in ("Бекор шуд", "Баргардонида шуд")
+            idx = step_index(status)
             first = o["items"][0] if o.get("items") else None
             thumb = ft.Container(width=60, height=68, border_radius=14, bgcolor=C.SURFACE_2)
-            if first and first.get("pid") in BY_ID:
-                thumb.image = ft.DecorationImage(src=image_for(BY_ID[first["pid"]], first.get("color")),
+            fpid = (first or {}).get("pid") or (first or {}).get("product_id")
+            if fpid in BY_ID:
+                thumb.image = ft.DecorationImage(src=image_for(BY_ID[fpid], first.get("color")),
                                                  fit=ft.ImageFit.COVER)
             progress = ft.Row([ft.Container(height=6, border_radius=3, expand=1,
                                             bgcolor=(C.DANGER if cancelled else C.PRIMARY) if (j <= idx or cancelled)
@@ -1692,7 +1721,7 @@ class ShumanApp:
                             ft.Text(money(o.get("total", 0)), weight=ft.FontWeight.W_800, color=C.TEXT)]),
                     ft.Text(f"{o.get('date', '')} · {sum(x.get('qty', 0) for x in o.get('items', []))} дона",
                             size=12, color=C.SUB),
-                    ft.Text(("⏳ Дар навбати фиристодан" if not o.get("synced") and self.cloud.enabled else status),
+                    ft.Text(("Ба мағоза нарасид — лутфан занг занед" if not o.get("synced") and self.cloud.enabled else status),
                             size=13, weight=ft.FontWeight.W_700, color=C.DANGER if cancelled else C.PRIMARY),
                 ], spacing=3, expand=True)], spacing=12),
                 progress,

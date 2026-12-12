@@ -135,11 +135,14 @@ class Store:
         return max(0, self.subtotal - self.discount + self.delivery_fee(city))
 
     # --- orders ----------------------------------------------------------
-    def place_order(self, customer):
+    def draft_order(self, customer, token=None):
+        """Фармоишро омода мекунад, вале то тасдиқи сервер сабадро намерӯбад."""
+        import uuid
+
         self.prune()
-        number = "SH-" + time.strftime("%y%m%d") + "-" + str(random.randint(10000, 99999))
-        order = {
-            "number": number,
+        return {
+            "number": "",
+            "token": token or str(uuid.uuid4()),
             "date": time.strftime("%d.%m.%Y %H:%M"),
             "status": "Қабул шуд",
             "synced": False,
@@ -151,12 +154,21 @@ class Store:
             "delivery": self.delivery_fee(customer.get("city")),
             "total": self.total(customer.get("city")),
         }
+
+    def commit_order(self, order, customer):
+        """Пас аз он ки сервер фармоишро сабт кард: ба таърих илова, сабад тоза."""
         self.orders.insert(0, order)
         self.profile.update({k: customer.get(k, "") for k in ("name", "phone", "city", "address")})
         self._save("orders", self.orders)
         self._save("profile", self.profile)
         self.clear_cart()
         return order
+
+    def place_order(self, customer):
+        """Фармоиши маҳаллӣ (барои санҷишҳо ва ҳолати бе сервер)."""
+        order = self.draft_order(customer)
+        order["number"] = "SH-" + time.strftime("%y%m%d") + "-" + str(random.randint(10000, 99999))
+        return self.commit_order(order, customer)
 
     def find_order(self, number):
         return next((o for o in self.orders if o["number"] == number), None)
@@ -179,7 +191,9 @@ def order_text(order):
     ]
     for i, it in enumerate(order["items"], 1):
         color = COLOR_INFO.get(it["color"], (it["color"],))[0]
-        lines.append(f"{i}. {it['name']} — {color}, {it['size']} × {it['qty']} = {it['price'] * it['qty']} {config.CURRENCY}")
+        price = int(it.get("price", it.get("unit_price", 0)) or 0)
+        lines.append(f"{i}. {it.get('name', '')} — {color}, {it.get('size', '')} × {it.get('qty', 0)} = "
+                     f"{price * int(it.get('qty', 0) or 0)} {config.CURRENCY}")
     lines += [
         "",
         f"Ҳамагӣ маҳсулот: {order['subtotal']} {config.CURRENCY}",

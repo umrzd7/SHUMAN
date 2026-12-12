@@ -47,9 +47,7 @@ CITIES = [
 ]
 
 PAYMENT_METHODS = [
-    ("cash", "Нақд ҳангоми гирифтан"),
-    ("card", "Корт ҳангоми гирифтан"),
-    ("wallet", "Алиф / ДС / Корти Милли (интиқол)"),
+    ("cash", "Пардохти нақд ҳангоми гирифтан"),
 ]
 
 # Рамзҳои тахфиф: рамз -> фоиз
@@ -70,7 +68,6 @@ SETTINGS_FIELDS = [
     ("free_delivery_from", "FREE_DELIVERY_FROM", "Расонидани ройгон аз (смн)", "int"),
     ("delivery_dushanbe", "DELIVERY_DUSHANBE", "Расонидан дар Душанбе (смн)", "int"),
     ("delivery_regions", "DELIVERY_REGIONS", "Расонидан ба вилоятҳо (смн)", "int"),
-    ("promo_codes", "PROMO_CODES", "Рамзҳои тахфиф (РАМЗ=фоиз, бо вергул)", "promo"),
 ]
 
 DEFAULTS = {key: globals()[attr] for key, attr, _l, _t in SETTINGS_FIELDS}

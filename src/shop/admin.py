@@ -7,16 +7,19 @@ import flet as ft
 from . import config, remote
 from .data import CATEGORIES, COLOR_INFO, DEFAULT_PRODUCTS, GARMENTS, TAGS, image_for
 from .state import order_text
-from .sync import ORDER_STATUSES
+from .sync import NEXT_STATUSES, ORDER_STATUSES, status_label
 from .theme import C, card, chip, field, ghost_button, money, primary_button, text, title
 
 def status_colors(status):
     return {
         "Қабул шуд": ("#E3ECF8", "#2B4F86"),
         "Тасдиқ шуд": (C.PRIMARY_SOFT, C.PRIMARY),
+        "Омода мешавад": (C.PRIMARY_SOFT, C.PRIMARY),
+        "Бастабандӣ шуд": (C.PRIMARY_SOFT, C.PRIMARY),
         "Дар роҳ": (C.ACCENT_SOFT, "#8A5A1F"),
         "Расонида шуд": (C.PRIMARY_SOFT, C.SUCCESS),
         "Бекор шуд": (C.DANGER_SOFT, C.DANGER),
+        "Баргардонида шуд": (C.DANGER_SOFT, C.DANGER),
     }.get(status, (C.SURFACE_2, C.TEXT))
 
 
@@ -184,11 +187,12 @@ class AdminPanel:
                       + [chip(f"{s} ({counts[s]})", self.status_filter == s, lambda e, s=s: self.set_filter(s))
                          for s in ORDER_STATUSES], spacing=8, scroll=ft.ScrollMode.HIDDEN)
         shown = [o for o in orders if not self.status_filter or o.get("status") == self.status_filter]
-        revenue = sum(int(o.get("total") or 0) for o in orders if o.get("status") != "Бекор шуд")
+        # Танҳо пули воқеан гирифташуда даромад ҳисоб мешавад (пардохт ҳангоми гирифтан).
+        collected = sum(int(o.get("amount_collected") or 0) for o in orders if o.get("payment_status") == "paid")
         stats = ft.Row([
             self.stat(str(counts.get("Қабул шуд", 0)), "Нав"),
             self.stat(str(len(orders)), "Ҳамагӣ"),
-            self.stat(money(revenue), "Маблағ"),
+            self.stat(money(collected), "Гирифта шуд"),
         ], spacing=10)
         items = [stats, filt]
         if not shown:
@@ -232,28 +236,53 @@ class AdminPanel:
         c = o.get("customer") or {}
         local = {
             "number": o.get("number"), "date": self.fmt_date(o.get("created_at")), "customer": c,
-            "items": o.get("items") or [], "subtotal": o.get("subtotal") or 0, "discount": o.get("discount") or 0,
+            "items": [dict(i, price=i.get("unit_price", i.get("price", 0))) for i in (o.get("items") or [])],
+            "subtotal": o.get("subtotal") or 0, "discount": o.get("discount") or 0,
             "promo": o.get("promo") or "", "delivery": o.get("delivery") or 0, "total": o.get("total") or 0,
         }
         try:
             details = order_text(local)
         except Exception:  # noqa: BLE001
             details = str(o)
-        status = ft.Dropdown(value=o.get("status") if o.get("status") in ORDER_STATUSES else ORDER_STATUSES[0],
-                             options=[ft.dropdown.Option(s, s) for s in ORDER_STATUSES], label="Ҳолат",
-                             border_radius=12, border_color=C.BORDER, width=300)
+        code = o.get("status_code") or "new"
+        choices = [code] + NEXT_STATUSES.get(code, [])
+        status = ft.Dropdown(value=code, options=[ft.dropdown.Option(k, status_label(k)) for k in choices],
+                             label="Ҳолат", border_radius=12, border_color=C.BORDER, width=300,
+                             disabled=len(choices) == 1)
+        paid = o.get("payment_status") == "paid"
+        amount = ft.TextField(label="Пули гирифташуда (смн)", value=str(o.get("amount_collected") or o.get("total") or 0),
+                              keyboard_type=ft.KeyboardType.NUMBER, border_radius=12, border_color=C.BORDER, width=300,
+                              visible=code not in ("cancelled", "returned"))
         digits = "".join(ch for ch in str(c.get("phone", "")) if ch.isdigit())
         if len(digits) == 9:
             digits = "992" + digits
 
         def save(e):
-            self.page.close(dlg)
-            self.run(lambda: self.cloud.set_order_status(o["id"], status.value), "Ҳолат иваз шуд")
+            if status.value == code:
+                self.page.close(dlg)
+                return
 
-        def remove(e):
+            def do():
+                self.cloud.set_order_status(o["id"], status.value)
+
             self.page.close(dlg)
-            self.confirm("Фармоишро нест кардан?", f"№ {o.get('number')} абадан нест мешавад.",
-                         lambda: self.run(lambda: self.cloud.delete_order(o["id"]), "Нест шуд"))
+            if status.value in ("cancelled", "returned"):
+                self.confirm(f"{status_label(status.value)}?", "Маҳсулот ба анбор баргардонида мешавад.",
+                             lambda: self.run(do, "Ҳолат иваз шуд"))
+            else:
+                self.run(do, "Ҳолат иваз шуд")
+
+        def take_payment(e):
+            try:
+                value = int(str(amount.value).strip() or "0")
+                if value < 0:
+                    raise ValueError
+            except ValueError:
+                amount.error_text = "Рақам ворид кунед"
+                self.page.update()
+                return
+            self.page.close(dlg)
+            self.run(lambda: self.cloud.record_payment(o["id"], value), "Пардохт сабт шуд")
 
         dlg = ft.AlertDialog(
             title=ft.Text(f"№ {o.get('number')}", weight=ft.FontWeight.W_800),
@@ -265,10 +294,13 @@ class AdminPanel:
                     ft.OutlinedButton("WhatsApp", icon=app.IC.CHAT_OUTLINED,
                                       on_click=lambda e: app.open_url(f"https://wa.me/{digits}")),
                 ], wrap=True),
+                amount,
+                ft.Text(("✅ Пардохт гирифта шуд: " + money(o.get("amount_collected") or 0)) if paid
+                        else "Пардохт ҳоло гирифта нашудааст", size=13, color=C.SUCCESS if paid else C.SUB),
                 ft.Text(details, size=13, selectable=True),
             ], tight=True, spacing=12), width=380),
             actions=[
-                ft.TextButton("Нест кардан", on_click=remove, style=ft.ButtonStyle(color=C.DANGER)),
+                ft.TextButton("Пардохт гирифта шуд", on_click=take_payment, visible=amount.visible),
                 ft.TextButton("Пӯшидан", on_click=lambda e: self.page.close(dlg)),
                 ft.FilledButton("Нигоҳ доштан", on_click=save, style=ft.ButtonStyle(bgcolor=C.PRIMARY)),
             ],
@@ -549,8 +581,7 @@ class AdminPanel:
         fields = {}
         groups = [("Тамос", ["whatsapp", "phone", "telegram", "instagram", "address", "work_hours"]),
                   ("Баннери саҳифаи асосӣ", ["hero_badge", "hero_title", "hero_subtitle", "about_text"]),
-                  ("Расонидан ва тахфиф", ["free_delivery_from", "delivery_dushanbe", "delivery_regions",
-                                           "promo_codes"])]
+                  ("Расонидан", ["free_delivery_from", "delivery_dushanbe", "delivery_regions"])]
         meta = {k: (label, kind) for k, _a, label, kind in config.SETTINGS_FIELDS}
 
         def setter(k):

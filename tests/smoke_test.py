@@ -1,3 +1,4 @@
+import json
 """Санҷиши худкор: ҳамаи экранҳо ва тугмаҳоро бе экран месанҷад.
 
 Иҷро:  python tests/smoke_test.py
@@ -13,6 +14,7 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 
 import flet as ft  # noqa: E402
 
+from shop.sync import OrderError
 from shop import config, remote  # noqa: E402
 from shop.app import ShumanApp  # noqa: E402
 from shop.data import PRODUCTS  # noqa: E402
@@ -74,8 +76,43 @@ class FakeServer:
             return email == self.ADMIN
         if "/rpc/take_auth_code" in path:
             return self.handoff.pop(body["p_sid"], None)
-        if "/rpc/order_statuses" in path:
-            return [{"number": n, "status": "Дар роҳ"} for n in body["nums"]]
+        if "/rpc/create_order" in path:
+            assert "price" not in json.dumps(body["p_items"]), "client must not send prices"
+            assert body["p_customer"].get("payment") == "cash"
+            old = next((o for o in self.tables["orders"] if o.get("client_token") == body["p_token"]), None)
+            if old:
+                return {"number": old["number"], "total": old["total"], "duplicate": True, "status": "new"}
+            if any(i["qty"] > 50 for i in body["p_items"]):
+                raise remote.ApiError(400, "out_of_stock:test")
+            prices = {p["id"]: p["price"] for p in self.tables["products"]} or {}
+            from shop.data import BY_ID
+            sub = sum((prices.get(i["product_id"]) or BY_ID[i["product_id"]]["price"]) * i["qty"] for i in body["p_items"])
+            number = f"SH-261212-{10000 + self.next_id}"
+            row = {"id": self.next_id, "number": number, "status": "new", "client_token": body["p_token"],
+                   "customer": body["p_customer"], "subtotal": sub, "discount": 0, "promo": "", "delivery": 20,
+                   "total": sub + 20, "payment_status": "unpaid", "amount_collected": 0,
+                   "items": [dict(i, name="x", unit_price=1, line_total=1) for i in body["p_items"]],
+                   "user_id": ("uid-" + email.split("@")[0]) if email else None,
+                   "created_at": "2026-12-12T21:30:00+00:00"}
+            self.next_id += 1
+            self.tables["orders"].append(row)
+            return {"number": number, "total": row["total"], "subtotal": sub, "discount": 0, "delivery": 20,
+                    "status": "new", "duplicate": False}
+        if "/rpc/orders_by_tokens" in path:
+            return [{"number": o["number"], "status": "shipped", "total": o["total"]}
+                    for o in self.tables["orders"] if o.get("client_token") in body["p_tokens"]]
+        if "/rpc/admin_set_order_status" in path:
+            assert email == self.ADMIN, "status change without admin"
+            for o in self.tables["orders"]:
+                if o["id"] == body["p_order"]:
+                    o["status"] = body["p_status"]
+            return None
+        if "/rpc/admin_record_payment" in path:
+            assert email == self.ADMIN, "payment without admin"
+            for o in self.tables["orders"]:
+                if o["id"] == body["p_order"]:
+                    o.update(amount_collected=body["p_amount"], payment_status="paid")
+            return None
         table = path.rsplit("/", 1)[-1]
         rows = self.tables[table]
         key = self.KEYS[table]
@@ -315,9 +352,10 @@ def run_admin(width):
         assert app.cloud.session["email"] == "google.user@gmail.com"
         # фармоиши корбари воридшуда дар дастгоҳи дигар пайдо мешавад
         app.store.add_to_cart("p01", "navy", "32", 1)
-        o2 = app.store.place_order({"name": "G", "phone": "+992900000000", "city": "Душанбе", "address": "a 1",
-                                    "payment_label": "Нақд"})
-        assert app.cloud.submit_order(o2)
+        cust = {"name": "G", "phone": "+992900000000", "city": "Душанбе", "address": "a 1", "payment_label": "Нақд"}
+        o2 = app.store.draft_order(cust)
+        assert app.cloud.submit_order(o2) and o2["number"].startswith("SH-")
+        app.store.commit_order(o2, cust)
         app.store.profile["phone"] = "+992 93 000 00 00"
         assert app.cloud.push_profile()
         pg = FakePage(width)
@@ -337,11 +375,33 @@ def run_admin(width):
             pass
         # фармоиш аз мизоҷ ба сервер
         app.store.add_to_cart("t01", "black", "L", 1)
-        order = app.store.place_order({"name": "Али", "phone": "+992 90 111 22 33", "city": "Душанбе",
-                                       "address": "Рӯдакӣ 1", "payment_label": "Нақд"})
+        cust = {"name": "Али", "phone": "+992 90 111 22 33", "city": "Душанбе", "address": "Рӯдакӣ 1",
+                "payment_label": "Нақд"}
+        order = app.store.draft_order(cust)
         assert app.cloud.submit_order(order), "order not synced"
-        assert len(server.tables["orders"]) == 2
-        assert app.cloud.fetch_statuses() and app.store.orders[0]["status"] == "Дар роҳ"
+        assert app.cloud.submit_order(dict(order)), "retry failed"
+        assert len(server.tables["orders"]) == 2, "duplicate order created on retry"
+        app.store.commit_order(order, cust)
+        assert not app.store.cart, "cart not cleared after confirmed order"
+        # сервер рад кард -> сабад мемонад, фармоиш сабт намешавад
+        app.store.add_to_cart("t01", "black", "L", 60)
+        bad = app.store.draft_order(cust)
+        try:
+            app.cloud.submit_order(bad)
+            ERRORS.append("rejected order reported as success")
+        except OrderError as err:
+            assert "анбор" in str(err), str(err)
+        assert app.store.cart and app.store.find_order(bad["number"] or "-") is None
+        app.store.clear_cart()
+        assert app.cloud.fetch_statuses() and app.store.orders[0]["status"] == "Дар роҳ", app.store.orders[0]["status"]
+        # админ: ҳолат ва пардохт тавассути RPC-и сервер
+        app.cloud.login(FakeServer.ADMIN, "pw")
+        rows = app.cloud.admin_orders()
+        assert rows[0]["status"] in ("Қабул шуд", "Дар роҳ") and rows[0]["status_code"]
+        app.cloud.set_order_status(rows[-1]["id"], "Тасдиқ шуд")
+        app.cloud.record_payment(rows[-1]["id"], 100)
+        assert server.tables["orders"][-1]["status"] == "confirmed"
+        assert server.tables["orders"][-1]["payment_status"] == "paid"
         for tab in ("orders", "products", "settings"):
             app.cloud.login(FakeServer.ADMIN, "pw")
             app.admin.tab = tab
@@ -373,7 +433,7 @@ def run_admin(width):
         real_logout()
         assert not app.cloud.is_admin
         app.cloud.login(FakeServer.ADMIN, "pw")
-        app.cloud.save_settings({"whatsapp": "992935550000", "promo_codes": {"NEW5": 5}})
+        app.cloud.save_settings({"whatsapp": "992935550000"})
         server.tables["products"][0]["price"] = 777
         page2 = FakePage(width)
         app2 = ShumanApp(page2)
@@ -381,7 +441,6 @@ def run_admin(width):
         app2.refresh()
         app2.initial_sync()
         assert config.WHATSAPP == "992935550000", config.WHATSAPP
-        assert config.PROMO_CODES == {"NEW5": 5}
         from shop.data import BY_ID
         assert BY_ID[server.tables["products"][0]["id"]]["price"] == 777
         for r in ["/", "/catalog", "/profile"]:
