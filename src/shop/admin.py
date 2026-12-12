@@ -1,0 +1,614 @@
+"""Панели админ: фармоишҳо, маҳсулот ва танзимоти мағоза."""
+import time
+import urllib.parse
+
+import flet as ft
+
+from . import config, remote
+from .data import CATEGORIES, COLOR_INFO, DEFAULT_PRODUCTS, GARMENTS, TAGS, image_for
+from .state import order_text
+from .sync import ORDER_STATUSES
+from .theme import (CARD, CREAM, GOLD, GREEN, GREEN_SOFT, INK, LINE, MUTED, RED, SAND, card, chip,
+                    field, ghost_button, money, primary_button, text, title)
+
+STATUS_COLORS = {
+    "Қабул шуд": ("#E8EEF8", "#2B4F86"),
+    "Тасдиқ шуд": (GREEN_SOFT, GREEN),
+    "Дар роҳ": ("#F3E7D3", "#8A5A1F"),
+    "Расонида шуд": ("#DDEFE3", "#1D6B3A"),
+    "Бекор шуд": ("#F6E1DC", RED),
+}
+
+
+class AdminPanel:
+    def __init__(self, app):
+        self.app = app
+        self.tab = "orders"
+        self.status_filter = None
+        self.orders = None
+        self.products = None
+        self.error = ""
+        self.edit = {}
+        self.settings_form = None
+        self.busy = False
+
+    @property
+    def cloud(self):
+        return self.app.cloud
+
+    @property
+    def page(self):
+        return self.app.page
+
+    # ------------------------------------------------------------------ data
+    def load(self, force=False):
+        self.error = ""
+        try:
+            if self.tab == "orders" and (force or self.orders is None):
+                self.orders = self.cloud.admin_orders()
+            elif self.tab == "products" and (force or self.products is None):
+                self.products = self.cloud.admin_products()
+        except remote.ApiError as e:
+            self.error = e.message
+            if e.status == 401:
+                self.cloud.logout()
+        except Exception as e:  # noqa: BLE001
+            self.error = str(e)
+
+    def run(self, action, ok_msg=None, reload=True, after=None):
+        """Амалро бо нишон додани хатогӣ иҷро мекунад."""
+        try:
+            action()
+        except remote.ApiError as e:
+            self.app.toast(f"Хатогӣ: {e.message}", RED)
+            if e.status == 401:
+                self.cloud.logout()
+                self.app.refresh()
+            return False
+        except Exception as e:  # noqa: BLE001
+            self.app.toast(f"Хатогӣ: {e}", RED)
+            return False
+        if ok_msg:
+            self.app.toast(ok_msg)
+        if reload:
+            self.load(force=True)
+        if after:
+            after()
+        else:
+            self.app.refresh()
+        return True
+
+    # ------------------------------------------------------------------ view
+    def view(self):
+        app = self.app
+        IC = app.IC
+        if not self.cloud.enabled:
+            body = app.wrap(self.setup_help(), top=4)
+            return app.sub_view("/admin", "Панели админ", body)
+        if not self.cloud.logged_in:
+            return app.sub_view("/admin", "Панели админ", app.wrap(app.empty(
+                IC.ADMIN_PANEL_SETTINGS_OUTLINED, "Воридшавии админ",
+                "Бо почта ё Google-и худ ворид шавед. Агар почтаи шумо дар рӯйхати админҳо бошад, панел кушода мешавад.",
+                "Ворид шудан", lambda e: app.require_login("/admin")), top=4))
+        if not self.cloud.is_admin and not self.cloud.refresh_admin_flag():
+            return app.sub_view("/admin", "Панели админ", app.wrap(app.empty(
+                IC.BLOCK, "Шумо админ нестед",
+                f"Ҳисоби {self.cloud.session.get('email', '')} дар рӯйхати админҳо нест. "
+                "Почтаи худро дар Supabase ба ҷадвали admins илова кунед.",
+                "Бо ҳисоби дигар ворид шудан", self.logout), top=4))
+
+        self.load()
+        tabs = ft.Row([
+            chip("Фармоишҳо", self.tab == "orders", lambda e: self.switch("orders")),
+            chip("Маҳсулот", self.tab == "products", lambda e: self.switch("products")),
+            chip("Танзимот", self.tab == "settings", lambda e: self.switch("settings")),
+        ], spacing=8, scroll=ft.ScrollMode.HIDDEN)
+
+        header = ft.Row([
+            ft.Column([
+                ft.Text("Хуш омадед 👋", size=13, color=MUTED),
+                ft.Text(self.cloud.session.get("email") or "Админ", size=16, weight=ft.FontWeight.W_800,
+                        color=INK, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+            ], spacing=0, expand=True),
+            ft.IconButton(IC.REFRESH, icon_color=GREEN, tooltip="Нав кардан",
+                          on_click=lambda e: (self.load(force=True), app.refresh())),
+            ft.IconButton(IC.LOGOUT, icon_color=RED, tooltip="Баромадан", on_click=self.logout),
+        ])
+
+        content = []
+        if self.error:
+            content.append(card(ft.Row([ft.Icon(IC.ERROR_OUTLINE, color=RED),
+                                        ft.Text(self.error, color=RED, size=13, expand=True, selectable=True)])))
+        if self.tab == "orders":
+            content += self.orders_tab()
+        elif self.tab == "products":
+            content += self.products_tab()
+        else:
+            content += self.settings_tab()
+        return app.sub_view("/admin", "Панели админ", app.wrap(header, tabs, *content, spacing=12, top=4))
+
+    def switch(self, tab):
+        self.tab = tab
+        self.app.refresh()
+
+    def logout(self, e=None):
+        self.cloud.logout()
+        self.orders = self.products = None
+        self.settings_form = None
+        self.app.toast("Шумо баромадед")
+        if (self.page.route or "").startswith("/admin"):
+            self.app.require_login("/admin")
+        else:
+            self.app.refresh()
+
+    # ----------------------------------------------------------------- setup
+    def setup_help(self):
+        IC = self.app.IC
+        steps = [
+            "supabase.com → ройгон ворид шавед → New project",
+            "SQL Editor → файли supabase.sql-ро кушоед, почтаи худро нависед ва Run кунед",
+            "Дар барнома бо ҳамон почта (ё Google) ворид шавед — панел кушода мешавад",
+            "Project Settings → API: Project URL ва anon public key-ро нусха кунед",
+            "Дар src/shop/config.py: SUPABASE_URL ва SUPABASE_ANON_KEY-ро пур кунед",
+            "Ба GitHub push кунед — APK ва EXE-и нав бо админ панел сохта мешаванд",
+        ]
+        return ft.Column([
+            ft.Container(ft.Icon(IC.CLOUD_OFF_OUTLINED, color=GOLD, size=40), bgcolor="#F3E7D3", width=84,
+                         height=84, border_radius=42, alignment=ft.alignment.center),
+            title("Сервер ҳоло пайваст нест", 20),
+            ft.Text("Барои он ки маълумоти тамос, маҳсулот ва нархҳоро аз ин ҷо иваз кунед ва фармоишҳоро "
+                    "бинед, як бор серверро пайваст кунед (5 дақиқа, ройгон):", size=14, color=MUTED),
+            card(ft.Column([
+                ft.Row([ft.Container(ft.Text(str(i), color=CREAM, weight=ft.FontWeight.W_800, size=12),
+                                     bgcolor=GREEN, width=24, height=24, border_radius=12,
+                                     alignment=ft.alignment.center),
+                        ft.Text(s, size=13, color=INK, expand=True)], spacing=10,
+                       vertical_alignment=ft.CrossAxisAlignment.START)
+                for i, s in enumerate(steps, 1)
+            ], spacing=12)),
+            ft.Text("Дастури пурра: файли SUPABASE.md дар папкаи лоиҳа.", size=12, color=MUTED),
+        ], spacing=14, horizontal_alignment=ft.CrossAxisAlignment.CENTER)
+
+    # ---------------------------------------------------------------- orders
+    def status_badge(self, status):
+        bg, fg = STATUS_COLORS.get(status, (SAND, INK))
+        return ft.Container(ft.Text(status, size=11, weight=ft.FontWeight.W_700, color=fg), bgcolor=bg,
+                            border_radius=8, padding=ft.padding.symmetric(horizontal=8, vertical=4))
+
+    def orders_tab(self):
+        app = self.app
+        IC = app.IC
+        orders = self.orders or []
+        counts = {s: sum(1 for o in orders if o.get("status") == s) for s in ORDER_STATUSES}
+        filt = ft.Row([chip(f"Ҳама ({len(orders)})", self.status_filter is None, lambda e: self.set_filter(None))]
+                      + [chip(f"{s} ({counts[s]})", self.status_filter == s, lambda e, s=s: self.set_filter(s))
+                         for s in ORDER_STATUSES], spacing=8, scroll=ft.ScrollMode.HIDDEN)
+        shown = [o for o in orders if not self.status_filter or o.get("status") == self.status_filter]
+        revenue = sum(int(o.get("total") or 0) for o in orders if o.get("status") != "Бекор шуд")
+        stats = ft.Row([
+            self.stat(str(counts.get("Қабул шуд", 0)), "Нав"),
+            self.stat(str(len(orders)), "Ҳамагӣ"),
+            self.stat(money(revenue), "Маблағ"),
+        ], spacing=10)
+        items = [stats, filt]
+        if not shown:
+            items.append(app.empty(IC.RECEIPT_LONG_OUTLINED, "Фармоиш нест",
+                                   "Вақте ки мизоҷон фармоиш медиҳанд, онҳо дар ин ҷо пайдо мешаванд."))
+        for o in shown:
+            c = o.get("customer") or {}
+            items.append(card(ft.Column([
+                ft.Row([ft.Text(f"№ {o.get('number')}", weight=ft.FontWeight.W_800, color=INK, expand=True),
+                        self.status_badge(o.get("status", ""))]),
+                ft.Text(f"{c.get('name', '')} · {c.get('phone', '')}", size=13, color=INK),
+                ft.Row([ft.Text(f"{self.fmt_date(o.get('created_at'))} · {c.get('city', '')}", size=12,
+                                color=MUTED, expand=True),
+                        ft.Text(money(o.get("total") or 0), weight=ft.FontWeight.W_800, color=GREEN)]),
+            ], spacing=6), padding=14, on_click=lambda e, o=o: self.order_dialog(o), ink=True))
+        return items
+
+    def stat(self, value, label):
+        return ft.Container(ft.Column([
+            ft.Text(value, size=17, weight=ft.FontWeight.W_900, color=GREEN, max_lines=1),
+            ft.Text(label, size=12, color=MUTED)], spacing=2, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
+            bgcolor=CARD, border_radius=16, border=ft.border.all(1, LINE), padding=12, expand=1)
+
+    def set_filter(self, s):
+        self.status_filter = s
+        self.app.refresh()
+
+    @staticmethod
+    def fmt_date(v):
+        if not v:
+            return ""
+        try:
+            d, t = str(v)[:16].split("T")
+            y, m, dd = d.split("-")
+            return f"{dd}.{m}.{y} {t}"
+        except ValueError:
+            return str(v)
+
+    def order_dialog(self, o):
+        app = self.app
+        c = o.get("customer") or {}
+        local = {
+            "number": o.get("number"), "date": self.fmt_date(o.get("created_at")), "customer": c,
+            "items": o.get("items") or [], "subtotal": o.get("subtotal") or 0, "discount": o.get("discount") or 0,
+            "promo": o.get("promo") or "", "delivery": o.get("delivery") or 0, "total": o.get("total") or 0,
+        }
+        try:
+            details = order_text(local)
+        except Exception:  # noqa: BLE001
+            details = str(o)
+        status = ft.Dropdown(value=o.get("status") if o.get("status") in ORDER_STATUSES else ORDER_STATUSES[0],
+                             options=[ft.dropdown.Option(s, s) for s in ORDER_STATUSES], label="Ҳолат",
+                             border_radius=12, border_color=LINE, width=300)
+        digits = "".join(ch for ch in str(c.get("phone", "")) if ch.isdigit())
+        if len(digits) == 9:
+            digits = "992" + digits
+
+        def save(e):
+            self.page.close(dlg)
+            self.run(lambda: self.cloud.set_order_status(o["id"], status.value), "Ҳолат иваз шуд")
+
+        def remove(e):
+            self.page.close(dlg)
+            self.confirm("Фармоишро нест кардан?", f"№ {o.get('number')} абадан нест мешавад.",
+                         lambda: self.run(lambda: self.cloud.delete_order(o["id"]), "Нест шуд"))
+
+        dlg = ft.AlertDialog(
+            title=ft.Text(f"№ {o.get('number')}", weight=ft.FontWeight.W_800),
+            content=ft.Container(ft.Column([
+                status,
+                ft.Row([
+                    ft.OutlinedButton("Занг", icon=app.IC.PHONE_OUTLINED,
+                                      on_click=lambda e: app.open_url(f"tel:+{digits}")),
+                    ft.OutlinedButton("WhatsApp", icon=app.IC.CHAT_OUTLINED,
+                                      on_click=lambda e: app.open_url(f"https://wa.me/{digits}")),
+                ], wrap=True),
+                ft.Text(details, size=13, selectable=True),
+            ], tight=True, spacing=12), width=380),
+            actions=[
+                ft.TextButton("Нест кардан", on_click=remove, style=ft.ButtonStyle(color=RED)),
+                ft.TextButton("Пӯшидан", on_click=lambda e: self.page.close(dlg)),
+                ft.FilledButton("Нигоҳ доштан", on_click=save, style=ft.ButtonStyle(bgcolor=GREEN)),
+            ],
+            bgcolor=CREAM, scrollable=True,
+        )
+        self.page.open(dlg)
+
+    def confirm(self, heading, body, on_yes):
+        def yes(e):
+            self.page.close(dlg)
+            on_yes()
+
+        dlg = ft.AlertDialog(
+            title=ft.Text(heading), content=ft.Text(body), bgcolor=CREAM,
+            actions=[ft.TextButton("Не", on_click=lambda e: self.page.close(dlg)),
+                     ft.TextButton("Ҳа", on_click=yes, style=ft.ButtonStyle(color=RED))],
+        )
+        self.page.open(dlg)
+
+    # -------------------------------------------------------------- products
+    def products_tab(self):
+        app = self.app
+        IC = app.IC
+        items = [ft.Row([
+            ft.Container(primary_button("Маҳсулоти нав", lambda e: self.open_editor("new"), IC.ADD, height=46),
+                         expand=True),
+        ])]
+        products = self.products
+        if products is not None and not products:
+            items.append(card(ft.Column([
+                text("Дар сервер ҳоло маҳсулот нест", 15, ft.FontWeight.W_800),
+                ft.Text(f"Мизоҷон ҳоло {len(DEFAULT_PRODUCTS)} маҳсулоти намунаро мебинанд. Онҳоро ба сервер "
+                        "бор кунед, то таҳрир карда тавонед.", size=13, color=MUTED),
+                ghost_button("Бор кардани маҳсулоти намуна", self.seed, IC.CLOUD_UPLOAD_OUTLINED, height=46),
+            ], spacing=10)))
+        for p in products or []:
+            items.append(card(ft.Row([
+                ft.Container(width=64, height=64, border_radius=12, bgcolor=SAND,
+                             image=ft.DecorationImage(src=image_for(p), fit=ft.ImageFit.COVER)),
+                ft.Column([
+                    ft.Text(p["name"], weight=ft.FontWeight.W_700, color=INK, max_lines=1,
+                            overflow=ft.TextOverflow.ELLIPSIS),
+                    ft.Text(f"{money(p['price'])}" + (f"  (пеш {money(p['old_price'])})" if p.get("old_price") else ""),
+                            size=13, color=GREEN, weight=ft.FontWeight.W_700),
+                    ft.Text(("✅ Дар мағоза" if p["active"] else "⛔ Пинҳон") + f" · {len(p['colors'])} ранг",
+                            size=12, color=MUTED),
+                ], spacing=3, expand=True),
+                ft.Icon(IC.CHEVRON_RIGHT, color=MUTED),
+            ], spacing=12), padding=10, on_click=lambda e, pid=p["id"]: self.open_editor(pid), ink=True))
+        return items
+
+    def seed(self, e=None):
+        self.run(self.cloud.seed_products, "Маҳсулот ба сервер бор шуд",
+                 after=lambda: (self.app.bg(self.app.sync_public), self.app.refresh()))
+
+    def open_editor(self, pid):
+        self.edit.pop(pid, None)
+        self.app.go(f"/admin/product/{pid}")
+
+    def product_view(self, pid):
+        app = self.app
+        IC = app.IC
+        if not self.cloud.is_admin:
+            return self.view()
+        is_new = pid == "new"
+        if pid not in self.edit:
+            src = next((p for p in (self.products or []) if p["id"] == pid), None)
+            if src is None:
+                src = {"id": "", "name": "", "category": "tshirts", "garment": "tshirt", "price": 0,
+                       "old_price": None, "colors": ["black"], "sizes": ["S", "M", "L", "XL", "XXL"],
+                       "tags": ["new"], "rating": 5.0, "reviews": 0, "desc": "", "image_url": "", "active": True,
+                       "sort": 100}
+            self.edit[pid] = {**src, "colors": list(src["colors"]), "sizes": list(src["sizes"]),
+                              "tags": list(src.get("tags", []))}
+        f = self.edit[pid]
+
+        def setv(key, conv=str):
+            def h(e):
+                f[key] = conv(e.control.value) if e.control.value not in (None, "") else (
+                    None if conv is not str else "")
+                if key in ("garment", "image_url"):
+                    update_preview()
+            return h
+
+        def to_int(v):
+            try:
+                return max(0, int(float(v)))
+            except (TypeError, ValueError):
+                return 0
+
+        def to_float(v):
+            try:
+                return max(0.0, min(5.0, float(str(v).replace(",", "."))))
+            except (TypeError, ValueError):
+                return 5.0
+
+        preview = ft.Container(width=120, height=120, border_radius=16, bgcolor=SAND)
+
+        def update_preview():
+            fake = {**f, "colors": f["colors"] or ["black"]}
+            preview.image = ft.DecorationImage(src=image_for(fake), fit=ft.ImageFit.COVER)
+            self.page.update()
+
+        fake0 = {**f, "colors": f["colors"] or ["black"]}
+        preview.image = ft.DecorationImage(src=image_for(fake0), fit=ft.ImageFit.COVER)
+
+        name = field("Номи маҳсулот *", f["name"], setv("name"), IC.LABEL_OUTLINE)
+        price = field("Нарх (смн) *", str(f["price"] or ""), setv("price", to_int), IC.PAYMENTS_OUTLINED,
+                      ft.KeyboardType.NUMBER)
+        old = field("Нархи пешина (барои тахфиф)", str(f.get("old_price") or ""), setv("old_price", to_int),
+                    IC.MONEY_OFF, ft.KeyboardType.NUMBER)
+        sizes = field("Андозаҳо (бо вергул)", ", ".join(f["sizes"]),
+                      lambda e: f.__setitem__("sizes", [x.strip() for x in (e.control.value or "").split(",")
+                                                         if x.strip()]), IC.STRAIGHTEN,
+                      hint="S, M, L, XL  ё  30, 32, 34")
+        desc = field("Тавсиф", f.get("desc", ""), setv("desc"), IC.NOTES, multiline=True)
+        img = field("Пайванди акс (ихтиёрӣ, https://…)", f.get("image_url", ""), setv("image_url"), IC.IMAGE_OUTLINED,
+                    ft.KeyboardType.URL)
+        upload_state = ft.Text("", size=12, color=MUTED, visible=False)
+
+        def on_file(path):
+            upload_state.value, upload_state.color, upload_state.visible = "Бор шуда истодааст…", MUTED, True
+            self.page.update()
+
+            def work():
+                try:
+                    url = self.cloud.upload_image(path)
+                except remote.ApiError as ex:
+                    upload_state.value, upload_state.color = f"Хатогӣ: {ex.message}", RED
+                    self.page.update()
+                    return
+                except Exception as ex:  # noqa: BLE001
+                    upload_state.value, upload_state.color = f"Хатогӣ: {ex}", RED
+                    self.page.update()
+                    return
+                f["image_url"] = url
+                img.value = url
+                where = "SAADI CLOUD" if remote.saadi_configured() else "Supabase Storage"
+                upload_state.value, upload_state.color = f"✓ Акс бор шуд ({where})", GREEN
+                update_preview()
+
+            app.bg(work)
+
+        def clear_img(e):
+            f["image_url"] = ""
+            img.value = ""
+            upload_state.visible = False
+            update_preview()
+        rating = field("Рейтинг (0–5)", str(f.get("rating", 5.0)), setv("rating", to_float), IC.STAR_OUTLINE,
+                       ft.KeyboardType.NUMBER)
+        reviews = field("Шумораи баҳоҳо", str(f.get("reviews", 0)), setv("reviews", to_int), IC.REVIEWS_OUTLINED,
+                        ft.KeyboardType.NUMBER)
+        sort = field("Тартиб (рақами хурд — аввал)", str(f.get("sort", 100)), setv("sort", to_int), IC.SORT,
+                     ft.KeyboardType.NUMBER)
+
+        category = ft.Dropdown(label="Категория", value=f["category"], border_radius=14, border_color=LINE,
+                               expand=True, on_change=setv("category"),
+                               options=[ft.dropdown.Option(c["id"], c["name"]) for c in CATEGORIES if c["id"] != "all"])
+        garment = ft.Dropdown(label="Расми намуна", value=f["garment"], border_radius=14, border_color=LINE,
+                              expand=True, on_change=setv("garment"),
+                              options=[ft.dropdown.Option(g, n) for g, n in GARMENTS])
+
+        colors_row = ft.Row(wrap=True, spacing=8)
+        tags_row = ft.Row(wrap=True, spacing=8)
+
+        def build_colors():
+            colors_row.controls = [
+                ft.Container(
+                    ft.Row([ft.Container(width=14, height=14, border_radius=7, bgcolor=hexv,
+                                         border=ft.border.all(1, LINE)),
+                            ft.Text(label, size=12, color=CREAM if c in f["colors"] else INK)], tight=True, spacing=6),
+                    bgcolor=GREEN if c in f["colors"] else CARD, border=ft.border.all(1, GREEN if c in f["colors"] else LINE),
+                    border_radius=20, padding=ft.padding.symmetric(horizontal=10, vertical=7),
+                    on_click=lambda e, c=c: toggle(f["colors"], c, build_colors),
+                ) for c, (label, hexv) in COLOR_INFO.items()
+            ]
+
+        def build_tags():
+            tags_row.controls = [chip(label, t in f["tags"], lambda e, t=t: toggle(f["tags"], t, build_tags))
+                                 for t, label in TAGS]
+
+        def toggle(lst, v, rebuild):
+            if v in lst:
+                lst.remove(v)
+            else:
+                lst.append(v)
+            rebuild()
+            if rebuild is build_colors:
+                update_preview()
+            else:
+                self.page.update()
+
+        build_colors()
+        build_tags()
+
+        active = ft.Switch(label="Дар мағоза нишон додан", value=bool(f.get("active", True)), active_color=GREEN,
+                           on_change=lambda e: f.__setitem__("active", bool(e.control.value)))
+
+        def save(e):
+            errors = []
+            if len((f.get("name") or "").strip()) < 2:
+                name.error_text = "Номро нависед"
+                errors.append(1)
+            if not f.get("price"):
+                price.error_text = "Нархро нависед"
+                errors.append(1)
+            if not f["colors"]:
+                errors.append("Ақаллан як рангро интихоб кунед")
+            if not f["sizes"]:
+                errors.append("Андозаҳоро нависед")
+            if f.get("image_url") and not str(f["image_url"]).startswith(("http://", "https://")):
+                img.error_text = "Пайванд бояд бо https:// сар шавад"
+                errors.append(1)
+            if errors:
+                self.page.update()
+                msg = next((x for x in errors if isinstance(x, str)), "Майдонҳои сурхро санҷед")
+                app.toast(msg, RED)
+                return
+            prod = dict(f)
+            prod["name"] = prod["name"].strip()
+            if prod.get("old_price") and prod["old_price"] <= prod["price"]:
+                prod["old_price"] = None
+            if is_new or not prod.get("id"):
+                prod["id"] = "p" + str(int(time.time() * 1000))[-9:]
+
+            def done():
+                self.edit.pop(pid, None)
+                app.bg(app.sync_public)
+                app.go("/admin")
+
+            self.run(lambda: self.cloud.save_product(prod), "Нигоҳ дошта шуд ✓", after=done)
+
+        def remove(e):
+            def yes():
+                def done():
+                    self.edit.pop(pid, None)
+                    app.bg(app.sync_public)
+                    app.go("/admin")
+                self.run(lambda: self.cloud.delete_product(pid), "Маҳсулот нест шуд", after=done)
+            self.confirm("Маҳсулотро нест кардан?", f"«{f.get('name')}» абадан нест мешавад. "
+                         "Агар муваққатан лозим набошад, беҳтар «Пинҳон» кунед.", yes)
+
+        body = app.wrap(
+            ft.Row([preview, ft.Column([
+                ft.Text("Акс", weight=ft.FontWeight.W_800, color=INK),
+                ft.Text("Агар акс набошад, расми намуна бо ранги аввал нишон дода мешавад.",
+                        size=12, color=MUTED),
+                ft.Row([
+                    ft.OutlinedButton("Бор кардани акс", icon=IC.UPLOAD_OUTLINED,
+                                      on_click=lambda e: app.pick_image(on_file)),
+                    ft.TextButton("Тоза", on_click=clear_img, style=ft.ButtonStyle(color=MUTED)),
+                ], wrap=True, spacing=4),
+                upload_state,
+            ], expand=True, spacing=4)], spacing=14),
+            name,
+            ft.Row([category]), ft.Row([garment]),
+            ft.Row([ft.Container(price, expand=1), ft.Container(old, expand=1)], spacing=10),
+            text("Рангҳо", 14, ft.FontWeight.W_800), colors_row,
+            sizes,
+            text("Тамғаҳо", 14, ft.FontWeight.W_800), tags_row,
+            desc, img,
+            ft.Row([ft.Container(rating, expand=1), ft.Container(reviews, expand=1)], spacing=10),
+            sort, active,
+            ghost_button("Нест кардани маҳсулот", remove, IC.DELETE_OUTLINE, color=RED) if not is_new else ft.Container(),
+            spacing=12, top=4,
+        )
+        bottom = primary_button("Нигоҳ доштан", save, IC.SAVE_OUTLINED)
+        return app.sub_view(f"/admin/product/{pid}", "Маҳсулоти нав" if is_new else "Таҳрири маҳсулот", body,
+                            bottom)
+
+    # -------------------------------------------------------------- settings
+    def settings_tab(self):
+        app = self.app
+        IC = app.IC
+        if self.settings_form is None:
+            cur = config.current_settings()
+            self.settings_form = {k: (config.promo_to_text(cur[k]) if kind == "promo" else str(cur[k]))
+                                  for k, _a, _l, kind in config.SETTINGS_FIELDS}
+        form = self.settings_form
+        icons = {"whatsapp": IC.CHAT_OUTLINED, "phone": IC.PHONE_OUTLINED, "telegram": IC.SEND_OUTLINED,
+                 "instagram": IC.CAMERA_ALT_OUTLINED, "address": IC.PLACE_OUTLINED, "work_hours": IC.SCHEDULE,
+                 "promo_codes": IC.LOCAL_OFFER_OUTLINED}
+        fields = {}
+        groups = [("Тамос", ["whatsapp", "phone", "telegram", "instagram", "address", "work_hours"]),
+                  ("Баннери саҳифаи асосӣ", ["hero_badge", "hero_title", "hero_subtitle", "about_text"]),
+                  ("Расонидан ва тахфиф", ["free_delivery_from", "delivery_dushanbe", "delivery_regions",
+                                           "promo_codes"])]
+        meta = {k: (label, kind) for k, _a, label, kind in config.SETTINGS_FIELDS}
+
+        def setter(k):
+            def h(e):
+                form[k] = e.control.value or ""
+                if e.control.error_text:
+                    e.control.error_text = None
+                    self.page.update()
+            return h
+
+        out = []
+        for heading, keys in groups:
+            col = []
+            for k in keys:
+                label, kind = meta[k]
+                kb = ft.KeyboardType.NUMBER if kind == "int" else (ft.KeyboardType.PHONE if k in ("whatsapp", "phone")
+                                                                   else None)
+                tf = field(label, form.get(k, ""), setter(k), icons.get(k), kb, multiline=kind == "text")
+                fields[k] = tf
+                col.append(tf)
+            out.append(text(heading, 16, ft.FontWeight.W_800))
+            out.append(ft.Column(col, spacing=10))
+
+        def save(e):
+            values, bad = {}, False
+            for k, _a, _l, kind in config.SETTINGS_FIELDS:
+                v = (form.get(k) or "").strip()
+                if kind == "int":
+                    try:
+                        values[k] = max(0, int(float(v)))
+                    except ValueError:
+                        fields[k].error_text = "Рақам нависед"
+                        bad = True
+                elif kind == "promo":
+                    values[k] = config.text_to_promo(v)
+                elif k == "whatsapp":
+                    values[k] = "".join(ch for ch in v if ch.isdigit())
+                elif k in ("telegram", "instagram"):
+                    values[k] = v.lstrip("@").strip()
+                else:
+                    values[k] = v
+            if bad:
+                self.page.update()
+                app.toast("Майдонҳои сурхро санҷед", RED)
+                return
+            self.run(lambda: self.cloud.save_settings(values), "Танзимот нигоҳ дошта шуд ✓", reload=False,
+                     after=lambda: (self.__setattr__("settings_form", None), app.refresh()))
+
+        out.append(ft.Text("Тағйирот пас аз нигоҳ доштан дар ҳамаи телефонҳо ва сайт нав мешавад "
+                           "(ҳангоми кушодани барнома).", size=12, color=MUTED))
+        out.append(primary_button("Нигоҳ доштани танзимот", save, IC.SAVE_OUTLINED))
+        return out
+
+
+def whatsapp_link(number, message=""):
+    return f"https://wa.me/{number}" + (f"?text={urllib.parse.quote(message)}" if message else "")

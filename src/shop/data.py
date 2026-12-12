@@ -117,7 +117,84 @@ PRODUCTS = [
      "desc": "Кепкаи пахтагӣ бо логотипи SHUMAN ва тасмаи танзимшаванда."},
 ]
 
+for _p in PRODUCTS:
+    _p.setdefault("image_url", "")
+    _p.setdefault("active", True)
+
+DEFAULT_PRODUCTS = [dict(p) for p in PRODUCTS]
 BY_ID = {p["id"]: p for p in PRODUCTS}
+
+GARMENTS = [
+    ("tshirt", "Футболка"), ("shirt", "Курта"), ("hoodie", "Худи"), ("sweater", "Свитер"),
+    ("jacket", "Куртка"), ("pants", "Шим"), ("cap", "Кепка"),
+]
+TAGS = [("new", "Нав"), ("hit", "Хит"), ("sale", "Тахфиф")]
+
+
+def _int(v, default=0):
+    try:
+        return int(float(v))
+    except (TypeError, ValueError):
+        return default
+
+
+def _list(v):
+    if isinstance(v, list):
+        return [str(x) for x in v if str(x).strip()]
+    if isinstance(v, str):
+        return [x.strip() for x in v.split(",") if x.strip()]
+    return []
+
+
+def normalize_product(row):
+    """Сатри серверро ба маҳсулоти дуруст табдил медиҳад (ё None)."""
+    if not isinstance(row, dict) or not str(row.get("id", "")).strip() or not row.get("name"):
+        return None
+    cats = {c["id"] for c in CATEGORIES} - {"all"}
+    garments = {g for g, _ in GARMENTS}
+    colors = [c for c in _list(row.get("colors")) if c in COLOR_INFO] or ["black"]
+    old = _int(row.get("old_price"), 0) or None
+    p = {
+        "id": str(row["id"]).strip(),
+        "name": str(row["name"]).strip(),
+        "category": row.get("category") if row.get("category") in cats else "tshirts",
+        "garment": row.get("garment") if row.get("garment") in garments else "tshirt",
+        "price": max(0, _int(row.get("price"))),
+        "old_price": old,
+        "colors": colors,
+        "sizes": _list(row.get("sizes")) or ["One size"],
+        "tags": [t for t in _list(row.get("tags")) if t in {"new", "hit", "sale"}],
+        "rating": round(float(row.get("rating") or 5.0), 1),
+        "reviews": max(0, _int(row.get("reviews"))),
+        "desc": str(row.get("description", row.get("desc", "")) or ""),
+        "image_url": str(row.get("image_url") or "").strip(),
+        "active": row.get("active", True) is not False,
+        "sort": _int(row.get("sort"), 100),
+    }
+    return p
+
+
+def to_row(p):
+    """Маҳсулот → сатри ҷадвали сервер."""
+    return {
+        "id": p["id"], "name": p["name"], "category": p["category"], "garment": p["garment"],
+        "price": int(p["price"]), "old_price": p.get("old_price") or None, "colors": p["colors"],
+        "sizes": p["sizes"], "tags": p.get("tags", []), "rating": p.get("rating", 5.0),
+        "reviews": int(p.get("reviews", 0)), "description": p.get("desc", ""),
+        "image_url": p.get("image_url", ""), "active": p.get("active", True), "sort": int(p.get("sort", 100)),
+    }
+
+
+def set_products(rows):
+    """Рӯйхати маҳсулотро иваз мекунад (PRODUCTS ва BY_ID ҳамон объектҳо мемонанд)."""
+    items = [x for x in (normalize_product(r) for r in rows or []) if x]
+    items = [x for x in items if x["active"]]
+    if not items:  # сервер холӣ — маҳсулоти пешфарз
+        items = [dict(p) for p in DEFAULT_PRODUCTS]
+    items.sort(key=lambda x: x.get("sort", 100))
+    PRODUCTS[:] = items
+    BY_ID.clear()
+    BY_ID.update({p["id"]: p for p in PRODUCTS})
 
 SIZE_GUIDE_TOPS = [
     ("S", "88–92", "46"), ("M", "96–100", "48"), ("L", "104–108", "50"),
@@ -130,6 +207,8 @@ SIZE_GUIDE_PANTS = [
 
 
 def image_for(product, color=None):
+    if product.get("image_url"):
+        return product["image_url"]
     color = color or product["colors"][0]
     return f"products/{product['garment']}_{color}.jpg"
 

@@ -97,6 +97,8 @@ jobs:
       - run: pip install flet==${{ env.FLET_VERSION }}
       - name: flet build web
         run: flet build web --base-url ${{ github.event.repository.name }} --route-url-strategy hash -v
+      - name: Саҳифаи воридшавӣ (auth.html)
+        run: cp web/auth.html build/web/auth.html
       - uses: actions/configure-pages@v5
         with:
           enablement: true

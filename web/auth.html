@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="tg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SHUMAN — воридшавӣ</title>
+<style>
+  :root { --green:#0E3B28; --cream:#F6F2EA; --gold:#B8894A; --muted:#6F7A73; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:var(--cream);
+         font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:#15201A; }
+  .card { width:min(420px, 92vw); background:#fff; border:1px solid #E3DCCD; border-radius:24px;
+          padding:36px 28px; text-align:center; }
+  .logo { font-weight:900; letter-spacing:3px; color:var(--green); font-size:22px; }
+  .tag { color:var(--gold); font-size:11px; font-weight:700; letter-spacing:2px; margin-top:2px; }
+  .icon { width:84px; height:84px; border-radius:50%; margin:28px auto 18px; display:grid; place-items:center;
+          font-size:40px; background:#DCE6DF; color:var(--green); }
+  .icon.err { background:#F6E1DC; color:#B4412F; }
+  h1 { font-size:22px; margin:0 0 10px; }
+  p { color:var(--muted); line-height:1.5; margin:0; }
+  .spin { width:34px; height:34px; border:4px solid #DCE6DF; border-top-color:var(--green); border-radius:50%;
+          animation: s 0.9s linear infinite; margin:0 auto; }
+  @keyframes s { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="logo">SHUMAN</div><div class="tag">ЛИБОСИ МАРДОНА</div>
+  <div id="icon" class="icon"><div class="spin"></div></div>
+  <h1 id="title">Як лаҳза…</h1>
+  <p id="text">Воридшавӣ тасдиқ шуда истодааст.</p>
+</div>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var h = new URLSearchParams(location.hash.replace(/^#/, ""));
+  var sid = q.get("sid"), base = q.get("s"), key = q.get("k"), code = q.get("code");
+  var err = q.get("error_description") || h.get("error_description") || q.get("error");
+  function show(ok, title, text) {
+    var i = document.getElementById("icon");
+    i.className = ok ? "icon" : "icon err";
+    i.textContent = ok ? "✓" : "!";
+    document.getElementById("title").textContent = title;
+    document.getElementById("text").textContent = text;
+  }
+  if (err) { show(false, "Ворид шудан нашуд", err); return; }
+  if (!sid || !base || !key || !code || !/^https:\/\/[a-z0-9.-]+$/i.test(base)) {
+    show(false, "Пайванд нодуруст аст", "Аз барномаи SHUMAN аз нав «Бо Google ворид шудан»-ро пахш кунед.");
+    return;
+  }
+  var headers = { "apikey": key, "Content-Type": "application/json", "Prefer": "return=minimal" };
+  if (key.indexOf("eyJ") === 0) headers["Authorization"] = "Bearer " + key;
+  fetch(base + "/rest/v1/auth_handoff", { method: "POST", headers: headers,
+        body: JSON.stringify({ sid: sid, code: code }) })
+    .then(function (r) {
+      if (r.ok || r.status === 409) {
+        show(true, "Тайёр!", "Шумо ворид шудед. Ин саҳифаро пӯшед ва ба барномаи SHUMAN баргардед.");
+        history.replaceState(null, "", location.pathname);
+      } else {
+        return r.text().then(function (t) { show(false, "Хатогӣ " + r.status, t.slice(0, 200)); });
+      }
+    })
+    .catch(function () { show(false, "Пайваст нашуд", "Интернетро санҷед ва аз нав кӯшиш кунед."); });
+})();
+</script>
+</body>
+</html>

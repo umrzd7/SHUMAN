@@ -27,6 +27,17 @@ class Store:
         if not isinstance(self.profile, dict):
             self.profile = {"name": "", "phone": "", "city": "Душанбе", "address": ""}
 
+    def prune(self):
+        """Маҳсулоте, ки админ нест кардааст, аз сабад ва дӯстдоштаҳо хориҷ мешавад."""
+        cart = [i for i in self.cart if i.get("pid") in BY_ID]
+        favs = [p for p in self.favorites if p in BY_ID]
+        if cart != self.cart or favs != self.favorites:
+            self.cart, self.favorites = cart, favs
+            self._save("cart", self.cart)
+            self._save("favs", self.favorites)
+            return True
+        return False
+
     # --- storage ---------------------------------------------------------
     def _load(self, name, default):
         try:
@@ -96,7 +107,7 @@ class Store:
 
     @property
     def subtotal(self):
-        return sum(BY_ID[i["pid"]]["price"] * i["qty"] for i in self.cart)
+        return sum(BY_ID[i["pid"]]["price"] * i["qty"] for i in self.cart if i["pid"] in BY_ID)
 
     def apply_promo(self, code):
         code = (code or "").strip().upper()
@@ -124,11 +135,13 @@ class Store:
 
     # --- orders ----------------------------------------------------------
     def place_order(self, customer):
-        number = "SH-" + time.strftime("%y%m%d") + "-" + str(random.randint(100, 999))
+        self.prune()
+        number = "SH-" + time.strftime("%y%m%d") + "-" + str(random.randint(10000, 99999))
         order = {
             "number": number,
             "date": time.strftime("%d.%m.%Y %H:%M"),
             "status": "Қабул шуд",
+            "synced": False,
             "customer": customer,
             "items": [dict(i, name=BY_ID[i["pid"]]["name"], price=BY_ID[i["pid"]]["price"]) for i in self.cart],
             "subtotal": self.subtotal,

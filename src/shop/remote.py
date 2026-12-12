@@ -1,0 +1,232 @@
+"""Пайвастшавӣ ба сервер (Supabase): танзимот, маҳсулот, фармоишҳо, админ.
+
+Дар Android / Windows — urllib, дар веб (браузер) — XMLHttpRequest.
+Агар сервер танзим нашуда бошад, барнома бо маълумоти дохилӣ кор мекунад.
+"""
+import json
+import sys
+import time
+import urllib.parse
+
+from . import config
+
+IS_WEB = sys.platform == "emscripten"
+
+
+class ApiError(Exception):
+    def __init__(self, status, message):
+        super().__init__(f"{status}: {message}")
+        self.status = status
+        self.message = message
+
+
+def _ssl_context():
+    import ssl
+
+    try:
+        import certifi
+
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return ssl.create_default_context()
+
+
+def http(method, url, headers=None, body=None, timeout=15, raw=None):
+    headers = dict(headers or {})
+    data = None
+    if raw is not None:
+        data = raw
+    elif body is not None:
+        data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        headers.setdefault("Content-Type", "application/json")
+
+    if IS_WEB:
+        from js import XMLHttpRequest  # type: ignore
+
+        xhr = XMLHttpRequest.new()
+        xhr.open(method, url, False)
+        for k, v in headers.items():
+            xhr.setRequestHeader(k, v)
+        if raw is not None:
+            from js import Uint8Array  # type: ignore
+            from pyodide.ffi import to_js  # type: ignore
+
+            xhr.send(Uint8Array.new(to_js(raw)))
+        elif data is not None:
+            xhr.send(data.decode("utf-8"))
+        else:
+            xhr.send()
+        status, text = int(xhr.status), str(xhr.responseText or "")
+        if status == 0:
+            raise ApiError(0, "Пайваст нашуд (интернетро санҷед)")
+    else:
+        import urllib.error
+        import urllib.request
+
+        req = urllib.request.Request(url, data=data, method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout, context=_ssl_context()) as r:
+                status, text = r.status, r.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            status, text = e.code, e.read().decode("utf-8", "replace")
+        except Exception as e:  # шабака нест, DNS, timeout
+            raise ApiError(0, f"Пайваст нашуд: {e}")
+
+    try:
+        payload = json.loads(text) if text.strip() else None
+    except ValueError:
+        payload = text
+    if status >= 400:
+        msg = payload
+        if isinstance(payload, dict):
+            msg = (payload.get("msg") or payload.get("message") or payload.get("error_description")
+                   or payload.get("error") or payload)
+        raise ApiError(status, str(msg))
+    return payload
+
+
+def configured():
+    url = (config.SUPABASE_URL or "").strip()
+    key = (config.SUPABASE_ANON_KEY or "").strip()
+    return url.startswith("https://") and len(key) > 20
+
+
+def _base():
+    return config.SUPABASE_URL.strip().rstrip("/")
+
+
+def _headers(token=None, prefer=None):
+    key = config.SUPABASE_ANON_KEY.strip()
+    h = {"apikey": key}
+    # Калиди кӯҳна (anon, JWT "eyJ...") дар Authorization ҳам меравад;
+    # калиди нав (sb_publishable_...) — танҳо дар apikey.
+    if token:
+        h["Authorization"] = f"Bearer {token}"
+    elif key.startswith("eyJ"):
+        h["Authorization"] = f"Bearer {key}"
+    if prefer:
+        h["Prefer"] = prefer
+    return h
+
+
+# --- REST -------------------------------------------------------------------
+
+def select(table, query="select=*", token=None):
+    return http("GET", f"{_base()}/rest/v1/{table}?{query}", _headers(token)) or []
+
+
+def insert(table, rows, token=None, upsert=False, returning=False):
+    prefer = ["return=representation" if returning else "return=minimal"]
+    if upsert:
+        prefer.append("resolution=merge-duplicates")
+    return http("POST", f"{_base()}/rest/v1/{table}", _headers(token, ",".join(prefer)), rows)
+
+
+def update(table, match, values, token=None):
+    q = "&".join(f"{k}=eq.{urllib.parse.quote(str(v))}" for k, v in match.items())
+    return http("PATCH", f"{_base()}/rest/v1/{table}?{q}", _headers(token, "return=minimal"), values)
+
+
+def delete(table, match, token=None):
+    q = "&".join(f"{k}=eq.{urllib.parse.quote(str(v))}" for k, v in match.items())
+    return http("DELETE", f"{_base()}/rest/v1/{table}?{q}", _headers(token, "return=minimal"))
+
+
+def rpc(fn, args, token=None):
+    return http("POST", f"{_base()}/rest/v1/rpc/{fn}", _headers(token), args)
+
+
+# --- Auth (админ) ---------------------------------------------------------
+
+def sign_in(email, password):
+    data = http("POST", f"{_base()}/auth/v1/token?grant_type=password",
+                {"apikey": config.SUPABASE_ANON_KEY.strip()}, {"email": email, "password": password})
+    return _session(data)
+
+
+def refresh(refresh_token):
+    data = http("POST", f"{_base()}/auth/v1/token?grant_type=refresh_token",
+                {"apikey": config.SUPABASE_ANON_KEY.strip()}, {"refresh_token": refresh_token})
+    return _session(data)
+
+
+def sign_up(email, password, name=""):
+    """Бақайдгирӣ. Агар тасдиқи почта лозим бошад — session None бармегардад."""
+    data = http("POST", f"{_base()}/auth/v1/signup", {"apikey": config.SUPABASE_ANON_KEY.strip()},
+                {"email": email, "password": password, "data": {"name": name}})
+    if isinstance(data, dict) and data.get("access_token"):
+        return _session(data)
+    return None
+
+
+def recover(email):
+    http("POST", f"{_base()}/auth/v1/recover", {"apikey": config.SUPABASE_ANON_KEY.strip()}, {"email": email})
+
+
+def sign_out(token):
+    try:
+        http("POST", f"{_base()}/auth/v1/logout", _headers(token), {})
+    except Exception:
+        pass
+
+
+def pkce_pair():
+    import base64
+    import hashlib
+    import secrets
+
+    verifier = secrets.token_urlsafe(48)[:64]
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    return verifier, challenge
+
+
+def oauth_url(provider, redirect_to, challenge):
+    q = urllib.parse.urlencode({"provider": provider, "redirect_to": redirect_to,
+                                "code_challenge": challenge, "code_challenge_method": "s256"})
+    return f"{_base()}/auth/v1/authorize?{q}"
+
+
+def exchange_code(code, verifier):
+    data = http("POST", f"{_base()}/auth/v1/token?grant_type=pkce", {"apikey": config.SUPABASE_ANON_KEY.strip()},
+                {"auth_code": code, "code_verifier": verifier})
+    return _session(data)
+
+
+def _session(data):
+    if not isinstance(data, dict) or "access_token" not in data:
+        raise ApiError(401, "Ворид шудан нашуд")
+    user = data.get("user") or {}
+    meta = user.get("user_metadata") or {}
+    return {
+        "access_token": data["access_token"],
+        "refresh_token": data.get("refresh_token", ""),
+        "expires_at": time.time() + int(data.get("expires_in", 3600)) - 60,
+        "email": user.get("email", ""),
+        "user_id": user.get("id", ""),
+        "name": meta.get("name") or meta.get("full_name") or "",
+        "avatar": meta.get("avatar_url") or meta.get("picture") or "",
+    }
+
+
+# --- Аксҳо: SAADI CLOUD ё Supabase Storage -----------------------------------
+
+def saadi_configured():
+    return (config.SAADI_URL or "").startswith("http") and bool(config.SAADI_PROJECT_ID) and bool(config.SAADI_BUCKET)
+
+
+def upload_image(data, filename, content_type, token):
+    """Аксро бор мекунад ва пайванди кушодаи онро бармегардонад."""
+    safe = "".join(ch for ch in filename if ch.isascii() and (ch.isalnum() or ch in "._-")) or "photo.jpg"
+    if saadi_configured():
+        base = config.SAADI_URL.strip().rstrip("/")
+        obj = http("POST", f"{base}/api/v1/projects/{config.SAADI_PROJECT_ID}/buckets/{config.SAADI_BUCKET}/objects",
+                   {"Authorization": f"Bearer {token}", "X-File-Name": safe, "Content-Type": content_type},
+                   raw=data, timeout=120)
+        if not isinstance(obj, dict) or not obj.get("id"):
+            raise ApiError(500, "SAADI CLOUD ҷавоби нодуруст дод")
+        return f"{base}/api/v1/public/objects/{obj['id']}"
+    path = f"{int(time.time() * 1000)}-{safe}"
+    bucket = config.SUPABASE_BUCKET
+    http("POST", f"{_base()}/storage/v1/object/{bucket}/{path}",
+         {**_headers(token), "Content-Type": content_type, "x-upsert": "true"}, raw=data, timeout=120)
+    return f"{_base()}/storage/v1/object/public/{bucket}/{path}"

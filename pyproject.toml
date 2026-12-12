@@ -5,7 +5,7 @@ description = "SHUMAN — мағозаи либоси мардона"
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{ name = "SHUMAN" }]
-dependencies = ["flet==0.28.3"]
+dependencies = ["flet==0.28.3", "certifi"]
 
 [tool.flet]
 org = "tj.shuman"

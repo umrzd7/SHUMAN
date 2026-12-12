@@ -1,12 +1,15 @@
 """SHUMAN — барномаи мағозаи либоси мардона (Flet)."""
+import time
 import urllib.parse
 
 import flet as ft
 
-from . import config
+from . import config, remote
+from .admin import AdminPanel
 from .data import (BY_ID, CATEGORIES, COLOR_INFO, PRODUCTS, SIZE_GUIDE_PANTS,
                    SIZE_GUIDE_TOPS, discount_percent, image_for)
 from .state import Store, order_text
+from .sync import Cloud
 from .theme import (CARD, CREAM, GOLD, GOLD_SOFT, GREEN, GREEN_2, GREEN_SOFT, INK, LINE,
                     MAX_WIDTH, MUTED, RED, SAND, app_theme, card, chip, field,
                     ghost_button, money, primary_button, text, title)
@@ -38,6 +41,16 @@ class ShumanApp:
         self.last_tab = "/"
         self.form = {}
         self._last_width = 0
+        self._status_checked = 0
+        self.IC = IC
+        self.cloud = Cloud(page, self.store)
+        self.admin = AdminPanel(self)
+        self.login_mode = "login"
+        self.login_form = {"email": "", "password": "", "name": ""}
+        self.after_login = "/profile"
+        self._oauth_cancel = False
+        self._file_cb = None
+        self.file_picker = None
 
         page.title = f"{config.BRAND} — {config.TAGLINE}"
         page.theme = app_theme()
@@ -85,6 +98,68 @@ class ShumanApp:
     def refresh(self):
         self.route_change(None)
 
+    # ------------------------------------------------------------ background
+    def bg(self, fn):
+        """Корро дар замина иҷро мекунад (дар веб — фавран)."""
+        def safe():
+            try:
+                fn()
+            except Exception:
+                pass
+        if remote.IS_WEB:
+            safe()
+        else:
+            try:
+                self.page.run_thread(safe)
+            except Exception:
+                safe()
+
+    def _can_auto_refresh(self):
+        r = (self.page.route or "/")
+        return not r.startswith("/admin") and r != "/checkout"
+
+    def sync_public(self):
+        if self.cloud.fetch():
+            self.store.prune()
+            if self._can_auto_refresh():
+                self.refresh()
+
+    def initial_sync(self):
+        self.sync_public()
+        self.cloud.push_pending()
+        if self.cloud.logged_in:
+            self.cloud.refresh_admin_flag()
+
+    async def io(self, fn, *args):
+        """Даъвати шабака бе бастани экран."""
+        import asyncio
+
+        if remote.IS_WEB:
+            return fn(*args)
+        return await asyncio.to_thread(fn, *args)
+
+    def pick_image(self, callback):
+        """Интихоби акс аз дастгоҳ (Android / Windows)."""
+        if remote.IS_WEB:
+            self.toast("Дар сайт акс бор кардан намешавад — аз барномаи Windows ё телефон кунед", RED)
+            return
+        if self.file_picker is None:
+            self.file_picker = ft.FilePicker(on_result=self._on_file)
+            self.page.overlay.append(self.file_picker)
+            self.page.update()
+        self._file_cb = callback
+        self.file_picker.pick_files(allow_multiple=False, file_type=ft.FilePickerFileType.IMAGE)
+
+    def _on_file(self, e):
+        files = getattr(e, "files", None) or []
+        if files and self._file_cb and getattr(files[0], "path", None):
+            self._file_cb(files[0].path)
+
+    def require_login(self, after):
+        self.after_login = after
+        self.login_mode = "login"
+        self.go("/login")
+
     def on_resized(self, e):
         w = self.width
         if abs(w - self._last_width) > 60:
@@ -96,6 +171,7 @@ class ShumanApp:
         route = self.page.route or "/"
         path = route.split("?")[0]
         self._last_width = self.width
+        self.store.prune()
         views = []
         try:
             if path in TABS:
@@ -114,6 +190,17 @@ class ShumanApp:
             elif path == "/orders":
                 views.append(self.tab_view("/profile"))
                 views.append(self.orders_view())
+            elif path == "/login":
+                views.append(self.tab_view("/profile"))
+                views.append(self.login_view())
+            elif path == "/admin":
+                views.append(self.tab_view("/profile"))
+                views.append(self.admin.view())
+            elif path.startswith("/admin/product/"):
+                views.append(self.tab_view("/profile"))
+                views.append(self.admin.view())
+                if self.cloud.is_admin:
+                    views.append(self.admin.product_view(path.split("/")[3] or "new"))
             else:
                 views.append(self.tab_view("/"))
         except Exception as ex:  # ҳеҷ гоҳ экрани холӣ нишон надиҳем
@@ -350,9 +437,10 @@ class ShumanApp:
                                        colors=[GREEN, GREEN_2]),
             content=ft.Row([
                 ft.Column([
-                    self.badge("КОЛЛЕКСИЯИ ЗИМИСТОН 2026", GOLD),
-                    ft.Text("Услуби ором.\nСифати баланд.", size=26, weight=ft.FontWeight.W_900, color=CREAM),
-                    ft.Text("Либоси мардона барои ҳар рӯз — аз футболка то куртка.", size=13, color="#CFDCD3"),
+                    self.badge(config.HERO_BADGE, GOLD) if config.HERO_BADGE else ft.Container(),
+                    ft.Text(config.HERO_TITLE.replace("\\n", "\n"), size=26, weight=ft.FontWeight.W_900,
+                            color=CREAM),
+                    ft.Text(config.HERO_SUBTITLE, size=13, color="#CFDCD3"),
                     ft.Container(
                         ft.Row([ft.Text("Харид кардан", color=GREEN, weight=ft.FontWeight.W_700),
                                 ft.Icon(IC.ARROW_FORWARD_ROUNDED, color=GREEN, size=18)], tight=True, spacing=6),
@@ -875,6 +963,7 @@ class ShumanApp:
             })
             f["comment"] = ""
             self.go(f"/success/{order['number']}")
+            self.bg(lambda: self.cloud.submit_order(order))
 
         items_preview = ft.Row([
             ft.Container(width=56, height=56, border_radius=12, bgcolor=SAND,
@@ -893,6 +982,7 @@ class ShumanApp:
             text("Тарзи пардохт", 16, ft.FontWeight.W_800),
             card(payment, padding=6),
             ft.Text("Пас аз фармоиш менеҷери мо барои тасдиқ занг мезанад.", size=12, color=MUTED),
+            self.login_hint("/checkout"),
             spacing=12, top=4,
         )
         bottom = ft.Row([
@@ -900,6 +990,197 @@ class ShumanApp:
             ft.Container(primary_button("Тасдиқи фармоиш", submit, IC.CHECK_ROUNDED), expand=True),
         ], spacing=16)
         return self.sub_view("/checkout", "Расмиятдарорӣ", body, bottom)
+
+    def login_hint(self, after):
+        if not self.cloud.enabled or self.cloud.logged_in:
+            return ft.Container()
+        return card(ft.Row([
+            ft.Icon(IC.ACCOUNT_CIRCLE_OUTLINED, color=GREEN, size=28),
+            ft.Text("Ворид шавед, то фармоишҳо дар ҳамаи дастгоҳҳо нигоҳ дошта шаванд.", size=13, color=INK,
+                    expand=True),
+            ft.TextButton("Ворид", on_click=lambda e: self.require_login(after), style=ft.ButtonStyle(color=GREEN)),
+        ], spacing=10), padding=12)
+
+    # ------------------------------------------------------------------ login
+    def login_view(self):
+        if self.cloud.logged_in:
+            return self.sub_view("/login", "Ворид шудан", self.wrap(self.empty(
+                IC.VERIFIED_USER_OUTLINED, "Шумо ворид шудед", self.cloud.user_label, "Идома",
+                lambda e: self.go(self.after_login or "/profile"))))
+        if not self.cloud.enabled:
+            return self.sub_view("/login", "Ворид шудан", self.wrap(self.empty(
+                IC.CLOUD_OFF_OUTLINED, "Сервер ҳоло пайваст нест",
+                "Воридшавӣ пас аз пайваст кардани Supabase кор мекунад (SUPABASE.md).")))
+        f = self.login_form
+        signup = self.login_mode == "signup"
+
+        def setter(k):
+            def h(e):
+                f[k] = e.control.value or ""
+                if e.control.error_text:
+                    e.control.error_text = None
+                    self.page.update()
+            return h
+
+        name = field("Ному насаб", f["name"], setter("name"), IC.PERSON_OUTLINE)
+        email = field("Почта (email)", f["email"], setter("email"), IC.MAIL_OUTLINE, ft.KeyboardType.EMAIL)
+        pw = field("Парол", f["password"], setter("password"), IC.LOCK_OUTLINE)
+        pw.password = True
+        pw.can_reveal_password = True
+        msg = ft.Text("", color=RED, size=13, visible=False)
+
+        def show(m, color=RED):
+            msg.value, msg.color, msg.visible = m, color, True
+            self.page.update()
+
+        def done():
+            self.login_form = {"email": "", "password": "", "name": ""}
+            self.toast(f"Хуш омадед, {self.cloud.user_label}!")
+            self.bg(self.cloud.push_pending)
+            self.go(self.after_login or "/profile")
+
+        def submit(e):
+            em, pwd = f["email"].strip(), f["password"]
+            if "@" not in em or "." not in em:
+                email.error_text = "Почтаи дуруст нависед"
+                self.page.update()
+                return
+            if len(pwd) < 6:
+                pw.error_text = "Парол ақаллан 6 аломат"
+                self.page.update()
+                return
+            try:
+                if signup:
+                    if not self.cloud.signup(em, pwd, f["name"]):
+                        show("Ба почтаи шумо мактуб фиристода шуд — онро тасдиқ кунед ва баъд ворид шавед.",
+                             GREEN)
+                        self.login_mode = "login"
+                        return
+                else:
+                    self.cloud.login(em, pwd)
+            except remote.ApiError as ex:
+                m = ex.message
+                if ex.status in (400, 401) and not signup:
+                    m = "Почта ё парол нодуруст аст (ё почта ҳоло тасдиқ нашудааст)"
+                elif "already" in m.lower() or "registered" in m.lower():
+                    m = "Ин почта аллакай сабт шудааст — «Ворид шудан»-ро интихоб кунед"
+                show(m)
+                return
+            done()
+
+        pw.on_submit = submit
+
+        def forgot(e):
+            em = f["email"].strip()
+            if "@" not in em:
+                email.error_text = "Аввал почтаро нависед"
+                self.page.update()
+                return
+            try:
+                self.cloud.recover(em)
+                show("Пайванди иваз кардани парол ба почта фиристода шуд.", GREEN)
+            except remote.ApiError as ex:
+                show(ex.message)
+
+        def google(e):
+            try:
+                url = self.cloud.google_start()
+            except Exception as ex:  # noqa: BLE001
+                show(str(ex))
+                return
+            self._oauth_cancel = False
+
+            def cancel(ev):
+                self._oauth_cancel = True
+                self.page.close(dlg)
+
+            def again(ev):
+                self.open_url(url)
+
+            dlg = ft.AlertDialog(
+                modal=True,
+                title=ft.Text("Ворид шудан бо Google", weight=ft.FontWeight.W_800),
+                content=ft.Container(ft.Column([
+                    ft.Row([ft.ProgressRing(width=22, height=22, stroke_width=3, color=GREEN),
+                            ft.Text("Дар браузер ҳисоби Google-ро интихоб кунед, баъд ба ин ҷо баргардед.",
+                                    size=14, expand=True)], spacing=14),
+                ], tight=True), width=360),
+                actions=[ft.TextButton("Браузерро аз нав кушодан", on_click=again),
+                         ft.TextButton("Бекор", on_click=cancel)],
+                bgcolor=CREAM,
+            )
+            self.page.open(dlg)
+            self.open_url(url)
+            try:
+                self.page.run_task(self._poll_google, dlg)
+            except Exception:  # noqa: BLE001
+                pass
+
+        google_btn = ft.Container(
+            ft.Row([
+                ft.Container(ft.Text("G", size=18, weight=ft.FontWeight.W_900, color="#4285F4"), width=28,
+                             alignment=ft.alignment.center),
+                ft.Text("Бо Google ворид шудан", size=15, weight=ft.FontWeight.W_700, color=INK),
+            ], alignment=ft.MainAxisAlignment.CENTER, spacing=10),
+            bgcolor=CARD, border=ft.border.all(1.5, LINE), border_radius=14, height=52, on_click=google, ink=True,
+        )
+
+        def mode(m):
+            self.login_mode = m
+            self.refresh()
+
+        body = self.wrap(
+            ft.Container(ft.Image(src="logo_dark.png", width=60, height=60), alignment=ft.alignment.center),
+            ft.Text("Бақайдгирӣ" if signup else "Хуш омадед", size=24, weight=ft.FontWeight.W_900, color=INK,
+                    text_align=ft.TextAlign.CENTER),
+            ft.Text("Фармоишҳо ва маълумоти шумо дар ҳамаи дастгоҳҳо", size=13, color=MUTED,
+                    text_align=ft.TextAlign.CENTER),
+            ft.Row([chip("Ворид шудан", not signup, lambda e: mode("login")),
+                    chip("Бақайдгирӣ", signup, lambda e: mode("signup"))],
+                   alignment=ft.MainAxisAlignment.CENTER, spacing=8),
+            google_btn,
+            ft.Row([ft.Container(ft.Divider(color=LINE), expand=True), ft.Text("ё", color=MUTED),
+                    ft.Container(ft.Divider(color=LINE), expand=True)], spacing=10),
+            name if signup else ft.Container(),
+            email, pw, msg,
+            primary_button("Сабт шудан" if signup else "Ворид шудан", submit, IC.LOGIN),
+            ft.TextButton("Паролро фаромӯш кардед?", on_click=forgot, style=ft.ButtonStyle(color=MUTED))
+            if not signup else ft.Container(),
+            spacing=14, top=8,
+        )
+        return self.sub_view("/login", "Ворид шудан", body)
+
+    async def _poll_google(self, dlg):
+        import asyncio
+
+        for _ in range(150):
+            await asyncio.sleep(2)
+            if self._oauth_cancel:
+                return
+            try:
+                ok = await self.io(self.cloud.google_poll)
+            except remote.ApiError as ex:
+                if ex.status == 0:
+                    continue
+                self._close(dlg)
+                self.toast(ex.message, RED)
+                return
+            except Exception:  # noqa: BLE001
+                continue
+            if ok:
+                self._close(dlg)
+                self.toast(f"Хуш омадед, {self.cloud.user_label}!")
+                self.bg(self.cloud.push_pending)
+                self.go(self.after_login or "/profile")
+                return
+        self._close(dlg)
+        self.toast("Вақт гузашт — аз нав кӯшиш кунед", RED)
+
+    def _close(self, dlg):
+        try:
+            self.page.close(dlg)
+        except Exception:  # noqa: BLE001
+            pass
 
     # ---------------------------------------------------------------- success
     def success_view(self, number):
@@ -949,6 +1230,13 @@ class ShumanApp:
     # ----------------------------------------------------------------- orders
     def orders_view(self):
         st = self.store
+        if time.time() - self._status_checked > 30 and self.cloud.enabled:
+            self._status_checked = time.time()
+
+            def check():
+                if self.cloud.fetch_statuses() and self.page.route == "/orders":
+                    self.refresh()
+            self.bg(check)
         if not st.orders:
             body = self.wrap(self.empty(IC.RECEIPT_LONG_OUTLINED, "Ҳоло фармоиш нест",
                                         "Пас аз харид фармоишҳои шумо дар ин ҷо нишон дода мешаванд.",
@@ -993,6 +1281,23 @@ class ShumanApp:
         prof = st.profile
         initials = "".join(w[0] for w in (prof.get("name") or "").split()[:2]).upper() or None
 
+        def logout(e):
+            self.cloud.logout()
+            self.toast("Шумо аз ҳисоб баромадед")
+            self.refresh()
+
+        def account_card():
+            if not self.cloud.enabled:
+                return ft.Container()
+            if self.cloud.logged_in:
+                return card(ft.Column([
+                    menu(IC.LOGOUT, "Баромадан аз ҳисоб", logout, self.cloud.session.get("email"), color=RED),
+                ]), padding=6)
+            return card(ft.Column([
+                menu(IC.LOGIN, "Ворид шудан / Бақайдгирӣ", lambda e: self.require_login("/profile"),
+                     "Бо Google ё почта"),
+            ]), padding=6)
+
         def edit(e):
             n = field("Ному насаб", prof.get("name", ""), icon=IC.PERSON_OUTLINE)
             ph = field("Телефон", prof.get("phone", ""), icon=IC.PHONE_OUTLINED, keyboard=ft.KeyboardType.PHONE)
@@ -1001,6 +1306,7 @@ class ShumanApp:
             def save(ev):
                 prof.update({"name": n.value or "", "phone": ph.value or "", "address": ad.value or ""})
                 st.save_all()
+                self.bg(self.cloud.push_profile)
                 self.page.close(dlg)
                 self.toast("Маълумот нигоҳ дошта шуд")
                 self.refresh()
@@ -1019,8 +1325,7 @@ class ShumanApp:
                 title=ft.Row([ft.Image(src="logo_dark.png", width=30, height=30),
                               ft.Text(config.BRAND, weight=ft.FontWeight.W_900, color=GREEN)], spacing=10),
                 content=ft.Container(ft.Column([
-                    ft.Text("SHUMAN — бренди тоҷикии либоси мардона. Мо либоси содда, боэътимод ва "
-                            "бо сифати баланд месозем, ки ҳар рӯз пӯшидан мумкин аст.", size=14),
+                    ft.Text(config.ABOUT_TEXT, size=14),
                     ft.Text(f"📍 {config.ADDRESS}\n🕘 {config.WORK_HOURS}\n📞 {config.PHONE}", size=13, color=MUTED),
                     ft.Text("Версия 1.0.0", size=12, color=MUTED),
                 ], tight=True, spacing=12), width=360),
@@ -1069,8 +1374,10 @@ class ShumanApp:
                     else ft.Icon(IC.PERSON, color=GREEN, size=30),
                     width=64, height=64, border_radius=32, bgcolor=CREAM, alignment=ft.alignment.center),
                 ft.Column([
-                    ft.Text(prof.get("name") or "Меҳмон", size=19, weight=ft.FontWeight.W_800, color=CREAM),
-                    ft.Text(prof.get("phone") or "Маълумотро пур кунед", size=13, color="#CFDCD3"),
+                    ft.Text(prof.get("name") or (self.cloud.session.get("name") if self.cloud.logged_in else "")
+                            or "Меҳмон", size=19, weight=ft.FontWeight.W_800, color=CREAM),
+                    ft.Text((self.cloud.session.get("email") if self.cloud.logged_in else "")
+                            or prof.get("phone") or "Маълумотро пур кунед", size=13, color="#CFDCD3"),
                 ], spacing=2, expand=True),
                 ft.IconButton(IC.EDIT_OUTLINED, icon_color=CREAM, on_click=edit, tooltip="Таҳрир"),
             ], spacing=14),
@@ -1085,6 +1392,7 @@ class ShumanApp:
         return self.wrap(
             title("Профил", 26),
             header,
+            account_card(),
             stats,
             card(ft.Column([
                 menu(IC.RECEIPT_LONG_OUTLINED, "Фармоишҳои ман", lambda e: self.go("/orders")),
@@ -1104,6 +1412,8 @@ class ShumanApp:
             ], spacing=2), padding=6),
             card(ft.Column([
                 menu(IC.INFO_OUTLINE, f"Дар бораи {config.BRAND}", about),
+                menu(IC.ADMIN_PANEL_SETTINGS_OUTLINED, "Панели админ", lambda e: self.go("/admin"),
+                     "Барои соҳиби мағоза"),
                 menu(IC.DELETE_SWEEP_OUTLINED, "Тоза кардани маълумот", reset, color=RED),
             ], spacing=2), padding=6),
             self.footer(),
@@ -1141,3 +1451,4 @@ class ShumanApp:
 def main(page: ft.Page):
     app = ShumanApp(page)
     app.refresh()
+    app.bg(app.initial_sync)

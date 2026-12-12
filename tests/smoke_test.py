@@ -13,8 +13,115 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 
 import flet as ft  # noqa: E402
 
+from shop import config, remote  # noqa: E402
 from shop.app import ShumanApp  # noqa: E402
 from shop.data import PRODUCTS  # noqa: E402
+
+# Санҷиш ҳеҷ гоҳ ба сервери ҳақиқӣ намеравад (фармоишҳои санҷишӣ ба база наафтанд)
+config.SUPABASE_URL, config.SUPABASE_ANON_KEY = "", ""
+config.SAADI_URL = ""
+
+
+def _no_network(*a, **k):
+    raise remote.ApiError(0, "offline (test)")
+
+
+remote.http = _no_network
+
+
+class FakeServer:
+    """Сервери хаёлии Supabase барои санҷиши панели админ."""
+
+    KEYS = {"settings": "key", "products": "id", "orders": "number", "profiles": "id"}
+    ADMIN = "admin@shuman.tj"
+
+    def __init__(self):
+        self.tables = {"settings": [], "products": [], "orders": [], "profiles": []}
+        self.next_id = 1
+        self.handoff = {}
+        self.uploads = []
+
+    def _sess(self, email):
+        return {"access_token": "tok:" + email, "refresh_token": "r:" + email, "expires_in": 3600,
+                "user": {"email": email, "id": "uid-" + email.split("@")[0],
+                         "user_metadata": {"full_name": email.split("@")[0].title()}}}
+
+    def http(self, method, url, headers=None, body=None, timeout=15, raw=None):
+        headers = headers or {}
+        auth = headers.get("Authorization", "")
+        email = auth[len("Bearer tok:"):] if auth.startswith("Bearer tok:") else None
+        path, _, query = url.partition("?")
+        if "/storage/v1/object/" in path or "/api/v1/projects/" in path:
+            assert raw and email == self.ADMIN, "upload without admin"
+            self.uploads.append(path)
+            return {"id": "11111111-2222-3333-4444-555555555555"} if "/api/v1/" in path else {"Key": path}
+        if "/auth/v1/token" in path:
+            if "grant_type=pkce" in query:
+                assert body["code_verifier"], "no verifier"
+                return self._sess("google.user@gmail.com")
+            if "grant_type=refresh_token" in query:
+                return self._sess(body["refresh_token"][2:])
+            if body and body.get("password") == "bad":
+                raise remote.ApiError(400, "Invalid login credentials")
+            return self._sess(body["email"])
+        if "/auth/v1/signup" in path:
+            if body["email"].startswith("confirm"):
+                return {"id": "x", "email": body["email"]}
+            return self._sess(body["email"])
+        if "/auth/v1/recover" in path or "/auth/v1/logout" in path:
+            return {}
+        if "/rpc/is_admin" in path:
+            return email == self.ADMIN
+        if "/rpc/take_auth_code" in path:
+            return self.handoff.pop(body["p_sid"], None)
+        if "/rpc/order_statuses" in path:
+            return [{"number": n, "status": "Дар роҳ"} for n in body["nums"]]
+        table = path.rsplit("/", 1)[-1]
+        rows = self.tables[table]
+        key = self.KEYS[table]
+        match = {}
+        for part in query.split("&"):
+            if "=eq." in part:
+                k, v = part.split("=eq.", 1)
+                match[k] = v
+        if method == "GET":
+            out = list(rows)
+            if match.get("active") == "true":
+                out = [r for r in out if r.get("active", True)]
+            if "status" in match:
+                out = [r for r in out if r.get("status") == match["status"]]
+            if "user_id" in match:
+                out = [r for r in out if r.get("user_id") == match["user_id"]]
+            if table == "profiles" and "id" in match:
+                out = [r for r in out if r.get("id") == match["id"]]
+            return [dict(r) for r in out]
+        if method == "POST":
+            for r in (body if isinstance(body, list) else [body]):
+                r = dict(r)
+                old = next((x for x in rows if x[key] == r[key]), None)
+                if old:
+                    if table == "orders":
+                        raise remote.ApiError(409, "duplicate")
+                    old.update(r)
+                else:
+                    if table == "orders":
+                        r["user_id"] = ("uid-" + email.split("@")[0]) if email else None
+                        r["id"] = self.next_id
+                        r["created_at"] = "2026-12-12T21:30:00+00:00"
+                        self.next_id += 1
+                    rows.append(r)
+            return None
+        def hit(r):
+            return all(str(r.get(k)) == v for k, v in match.items())
+        if method == "PATCH":
+            for r in rows:
+                if hit(r):
+                    r.update(body)
+            return None
+        if method == "DELETE":
+            self.tables[table] = [r for r in rows if not hit(r)]
+            return None
+        raise AssertionError(method)
 
 
 class Storage(dict):
@@ -35,6 +142,7 @@ class FakePage:
         self.client_storage = Storage()
         self.opened = []
         self.urls = []
+        self.overlay = []
         self.on_route_change = self.on_view_pop = self.on_resized = None
 
     def update(self, *a):
@@ -158,9 +266,127 @@ def run(width):
             ERRORS.append(f"error view on {r}: {txt[:500]}")
 
 
+def run_admin(width):
+    from shop.data import set_products
+    set_products([])
+    server = FakeServer()
+    orig = (config.SUPABASE_URL, config.SUPABASE_ANON_KEY, remote.http)
+    page = FakePage(width)
+    app = ShumanApp(page)
+    page.store_has_cart = lambda: bool(app.store.cart)
+    app.refresh()
+    fire_all(page, "/admin", app)  # сервер танзим нашудааст → дастур
+    config.SUPABASE_URL, config.SUPABASE_ANON_KEY = "https://test.supabase.co", "k" * 40
+    remote.http = server.http
+    import tempfile
+    tmp = tempfile.NamedTemporaryFile(suffix=".jpg", delete=False)
+    tmp.write(b"\xff\xd8\xff" + b"0" * 100)
+    tmp.close()
+    app.pick_image = lambda cb: cb(tmp.name)  # интихоби файл бе диалог
+    real_logout = app.admin.logout
+    app.admin.logout = lambda e=None: None  # тугмаи «Баромадан» санҷишро қатъ накунад
+    try:
+        assert app.cloud.enabled
+        fire_all(page, "/admin", app)  # «ворид шавед»
+        fire_all(page, "/login", app)  # формаи воридшавӣ
+        app.login_mode = "signup"
+        fire_all(page, "/login", app)
+        app.cloud.logout()
+        assert not app.cloud.signup("confirm@x.tj", "secret1", "Тест")  # тасдиқи почта
+        assert app.cloud.signup("new@x.tj", "secret1", "Нав") and app.cloud.logged_in
+        assert not app.cloud.is_admin
+        fire_all(page, "/admin", app)  # «шумо админ нестед»
+        app.cloud.logout()
+        # Google (PKCE + handoff)
+        url = app.cloud.google_start()
+        assert "provider=google" in url and "code_challenge=" in url, url
+        assert not app.cloud.google_poll()
+        sid = app.cloud._get("pending_oauth", {})["sid"]
+        server.handoff[sid] = "one-time-code-123"
+        assert app.cloud.google_poll() and app.cloud.logged_in
+        assert app.cloud.session["email"] == "google.user@gmail.com"
+        # фармоиши корбари воридшуда дар дастгоҳи дигар пайдо мешавад
+        app.store.add_to_cart("p01", "navy", "32", 1)
+        o2 = app.store.place_order({"name": "G", "phone": "+992900000000", "city": "Душанбе", "address": "a 1",
+                                    "payment_label": "Нақд"})
+        assert app.cloud.submit_order(o2)
+        app.store.profile["phone"] = "+992 93 000 00 00"
+        assert app.cloud.push_profile()
+        pg = FakePage(width)
+        other = ShumanApp(pg)
+        pg.store_has_cart = lambda: False
+        other.cloud.session = dict(app.cloud.session)
+        other.cloud.pull_profile()
+        assert other.store.profile["phone"] == "+992 93 000 00 00"
+        assert other.cloud.fetch_statuses() and any(o["number"] == o2["number"] for o in other.store.orders)
+        fire_all(pg, "/orders", other)
+        fire_all(pg, "/profile", other)
+        app.cloud.logout()
+        try:
+            app.cloud.login("x@y.z", "bad")
+            ERRORS.append("bad password accepted")
+        except remote.ApiError:
+            pass
+        # фармоиш аз мизоҷ ба сервер
+        app.store.add_to_cart("t01", "black", "L", 1)
+        order = app.store.place_order({"name": "Али", "phone": "+992 90 111 22 33", "city": "Душанбе",
+                                       "address": "Рӯдакӣ 1", "payment_label": "Нақд"})
+        assert app.cloud.submit_order(order), "order not synced"
+        assert len(server.tables["orders"]) == 2
+        assert app.cloud.fetch_statuses() and app.store.orders[0]["status"] == "Дар роҳ"
+        for tab in ("orders", "products", "settings"):
+            app.cloud.login(FakeServer.ADMIN, "pw")
+            app.admin.tab = tab
+            app.admin.orders = app.admin.products = None
+            if tab == "products":
+                app.cloud.seed_products()
+            fire_all(page, "/admin", app)
+        app.cloud.login(FakeServer.ADMIN, "pw")
+        app.admin.products = None
+        app.admin.tab = "products"
+        page.go("/admin")
+        assert app.admin.products, "products not loaded"
+        fire_all(page, "/admin/product/new", app)
+        app.cloud.login(FakeServer.ADMIN, "pw")
+        app.admin.load(force=True)
+        pid = app.admin.products[0]["id"]
+        fire_all(page, f"/admin/product/{pid}", app)
+        # бор кардани акс: Supabase Storage, баъд SAADI CLOUD
+        app.cloud.login(FakeServer.ADMIN, "pw")
+        u1 = app.cloud.upload_image(tmp.name)
+        assert "/storage/v1/object/public/products/" in u1, u1
+        config.SAADI_URL, config.SAADI_PROJECT_ID = "https://cloud.test", "pid-1"
+        try:
+            u2 = app.cloud.upload_image(tmp.name)
+            assert u2 == "https://cloud.test/api/v1/public/objects/11111111-2222-3333-4444-555555555555", u2
+        finally:
+            config.SAADI_URL, config.SAADI_PROJECT_ID = "", ""
+        # танзимот ва маҳсулот ба мизоҷон мерасанд
+        real_logout()
+        assert not app.cloud.is_admin
+        app.cloud.login(FakeServer.ADMIN, "pw")
+        app.cloud.save_settings({"whatsapp": "992935550000", "promo_codes": {"NEW5": 5}})
+        server.tables["products"][0]["price"] = 777
+        page2 = FakePage(width)
+        app2 = ShumanApp(page2)
+        page2.store_has_cart = lambda: False
+        app2.refresh()
+        app2.initial_sync()
+        assert config.WHATSAPP == "992935550000", config.WHATSAPP
+        assert config.PROMO_CODES == {"NEW5": 5}
+        from shop.data import BY_ID
+        assert BY_ID[server.tables["products"][0]["id"]]["price"] == 777
+        for r in ["/", "/catalog", "/profile"]:
+            fire_all(page2, r, app2)
+    finally:
+        config.SUPABASE_URL, config.SUPABASE_ANON_KEY, remote.http = orig
+
+
 if __name__ == "__main__":
     for w in (390, 800, 1400):
         run(w)
+    for w in (390, 1400):
+        run_admin(w)
     print(f"Тугмаҳо санҷида шуданд: {CALLS}")
     if ERRORS:
         print(f"ХАТОГИҲО: {len(ERRORS)}")
