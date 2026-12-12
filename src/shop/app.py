@@ -131,6 +131,13 @@ class ShumanApp:
         )
 
     def run_async(self, fn, *args):
+        """Корутинаро иҷро мекунад: дар веб (Pyodide) — asyncio.ensure_future, дигар ҷо — page.run_task."""
+        if remote.IS_WEB:
+            try:
+                asyncio.ensure_future(fn(*args))
+                return True
+            except Exception:
+                return False
         try:
             self.page.run_task(fn, *args)
             return True
@@ -270,6 +277,10 @@ class ShumanApp:
 
         if not self.run_async(run):
             show()
+            try:
+                self.page.update()
+            except Exception:
+                pass
 
     def bump_badge(self):
         b = self.cart_badge
