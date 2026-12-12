@@ -164,6 +164,13 @@ class FakePage:
     def set_clipboard(self, v):
         pass
 
+    def run_task(self, fn, *args):
+        coro = fn(*args)
+        coro.close()  # аниматсияҳо дар санҷиш иҷро намешаванд
+
+    def run_thread(self, fn, *args):
+        fn(*args)
+
 
 def children(c):
     try:
@@ -242,6 +249,7 @@ def run(width):
     st.add_to_cart("p01", "beige", "32", 1)
     assert st.cart_count == 3, st.cart_count
     assert st.subtotal == 149 * 2 + 299
+    config.PROMO_CODES = {"SHUMAN10": 10}
     assert st.apply_promo("shuman10") and st.discount == round(st.subtotal * 0.10)
     assert not st.apply_promo("XXX")
     st.toggle_fav("h01")

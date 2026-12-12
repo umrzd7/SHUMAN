@@ -48,7 +48,7 @@ jobs:
           java-version: "17"
       - run: pip install flet==${{ env.FLET_VERSION }}
       - name: flet build apk
-        run: flet build apk --build-version 1.0.${{ github.run_number }} --build-number ${{ github.run_number }} -v
+        run: flet build apk --build-version 2.0.${{ github.run_number }} --build-number ${{ github.run_number }} -v
       - name: Ном гузоштан
         run: |
           mkdir -p out
@@ -70,7 +70,7 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
       - run: pip install flet==${{ env.FLET_VERSION }}
       - name: flet build windows
-        run: flet build windows --build-version 1.0.${{ github.run_number }} --build-number ${{ github.run_number }} -v
+        run: flet build windows --build-version 2.0.${{ github.run_number }} --build-number ${{ github.run_number }} -v
       - name: Zip
         shell: pwsh
         run: |
@@ -121,8 +121,8 @@ jobs:
       - run: ls -la dist
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: SHUMAN v1.0.${{ github.run_number }}
+          tag_name: v2.0.${{ github.run_number }}
+          name: SHUMAN v2.0.${{ github.run_number }}
           make_latest: true
           body: |
             **SHUMAN — мағозаи либоси мардона**

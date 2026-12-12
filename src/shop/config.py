@@ -23,10 +23,10 @@ TAGLINE = "Либоси мардона"
 CURRENCY = "смн"
 
 # Рақам бе "+" ва фосила (фармоишҳо ба ин WhatsApp фиристода мешаванд)
-WHATSAPP = "992000000000"
-PHONE = "+992 00 000 00 00"
-TELEGRAM = "shuman_tj"          # номи корбар бе @
-INSTAGRAM = "shuman.tj"
+WHATSAPP = ""
+PHONE = ""
+TELEGRAM = ""                    # номи корбар бе @
+INSTAGRAM = ""
 ADDRESS = "Душанбе, Тоҷикистон"
 WORK_HOURS = "Ҳар рӯз 09:00 – 21:00"
 
@@ -53,7 +53,7 @@ PAYMENT_METHODS = [
 ]
 
 # Рамзҳои тахфиф: рамз -> фоиз
-PROMO_CODES = {"SHUMAN10": 10, "WELCOME": 15}
+PROMO_CODES = {}
 
 # Майдонҳое, ки аз панели админ иваз мешаванд: (калид, номи тағйирёбанда, сарлавҳа, навъ)
 SETTINGS_FIELDS = [

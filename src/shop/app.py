@@ -1,4 +1,5 @@
-"""SHUMAN — барномаи мағозаи либоси мардона (Flet)."""
+"""SHUMAN — мағозаи либоси мардона (Flet). Версияи 2.0: тарҳи нав ва аниматсияҳо."""
+import asyncio
 import time
 import urllib.parse
 
@@ -6,15 +7,17 @@ import flet as ft
 
 from . import config, remote
 from .admin import AdminPanel
-from .data import (BY_ID, CATEGORIES, COLOR_INFO, PRODUCTS, SIZE_GUIDE_PANTS,
-                   SIZE_GUIDE_TOPS, discount_percent, image_for)
+from .data import (BY_ID, CATEGORIES, COLOR_INFO, PRODUCTS, SIZE_GUIDE_PANTS, SIZE_GUIDE_TOPS,
+                   discount_percent, image_for)
 from .state import Store, order_text
-from .sync import Cloud
-from .theme import (CARD, CREAM, GOLD, GOLD_SOFT, GREEN, GREEN_2, GREEN_SOFT, INK, LINE,
-                    MAX_WIDTH, MUTED, RED, SAND, app_theme, card, chip, field,
-                    ghost_button, money, primary_button, text, title)
+from .sync import ORDER_STATUSES, Cloud
+from .theme import (FAST, HERO_GRADIENTS, MAX_WIDTH, NORMAL, SPRING, C, app_theme, badge, card, chip,
+                    circle_button, field, ghost_button, label, money, primary_button, set_dark, shadow,
+                    soft_button, text, title)
 
-TABS = ["/", "/catalog", "/favorites", "/cart", "/profile"]
+TABS = ["/", "/catalog", "/cart", "/favorites", "/profile"]
+EASE = ft.AnimationCurve.EASE_OUT
+EASE_CUBIC = ft.AnimationCurve.EASE_OUT_CUBIC
 
 
 class _SafeIcons:
@@ -31,35 +34,77 @@ def icon(name):
     return getattr(IC, name)
 
 
+def filled(value):
+    return bool(str(value or "").strip())
+
+
 class ShumanApp:
     def __init__(self, page: ft.Page):
         self.page = page
         self.store = Store(page)
+        self.IC = IC
         self.category = "all"
         self.sort = "popular"
         self.query = ""
+        self.focus_search = False
         self.last_tab = "/"
         self.form = {}
-        self._last_width = 0
-        self._status_checked = 0
-        self.IC = IC
-        self.cloud = Cloud(page, self.store)
-        self.admin = AdminPanel(self)
         self.login_mode = "login"
         self.login_form = {"email": "", "password": "", "name": ""}
         self.after_login = "/profile"
         self._oauth_cancel = False
         self._file_cb = None
         self.file_picker = None
+        self._last_width = 0
+        self._status_checked = 0
+        self._enter = []
+        self._carousel = 0
+        self.shell = None
+        self.body = None
+        self.shell_tab = None
+        self.dirty = True
+        self.nav_refs = {}
+        self.cart_badge = None
+
+        self.dark = self._pref("dark", False) is True
+        set_dark(self.dark)
+        self.cloud = Cloud(page, self.store)
+        self.admin = AdminPanel(self)
 
         page.title = f"{config.BRAND} — {config.TAGLINE}"
-        page.theme = app_theme()
-        page.theme_mode = ft.ThemeMode.LIGHT
-        page.bgcolor = CREAM
         page.padding = 0
         page.on_route_change = self.route_change
         page.on_view_pop = self.view_pop
         page.on_resized = self.on_resized
+        self._apply_theme()
+
+    # ------------------------------------------------------------- settings
+    def _pref(self, name, default):
+        try:
+            v = self.page.client_storage.get("shuman.pref." + name)
+            return default if v is None else v
+        except Exception:
+            return default
+
+    def _set_pref(self, name, value):
+        try:
+            self.page.client_storage.set("shuman.pref." + name, value)
+        except Exception:
+            pass
+
+    def _apply_theme(self):
+        set_dark(self.dark)
+        self.page.theme = app_theme()
+        self.page.theme_mode = ft.ThemeMode.DARK if self.dark else ft.ThemeMode.LIGHT
+        self.page.bgcolor = C.BG
+
+    def toggle_dark(self, value):
+        self.dark = bool(value)
+        self._set_pref("dark", self.dark)
+        self._apply_theme()
+        self.shell = None  # рангҳо дар компонентҳо — аз нав сохтан
+        self.dirty = True
+        self.refresh()
 
     # ------------------------------------------------------------------ utils
     @property
@@ -70,19 +115,36 @@ class ShumanApp:
         except Exception:
             return 420.0
 
-    def wrap(self, *controls, spacing=18, scroll=True, top=12):
-        """Мундариҷаро дар марказ бо паҳнои ҳадди аксар ҷойгир мекунад."""
-        side = max(16, (self.width - MAX_WIDTH) / 2)
+    @property
+    def wide(self):
+        return self.width >= 900
+
+    def wrap(self, *controls, spacing=18, scroll=True, top=12, bottom=None):
+        """Мундариҷа дар марказ бо паҳнои ҳадди аксар."""
+        side = max(18, (self.width - MAX_WIDTH) / 2)
+        if bottom is None:
+            bottom = 120 if getattr(self, "_building_tab", False) else 32
         col = ft.Column(list(controls), spacing=spacing, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
         return ft.Column(
-            [ft.Container(col, padding=ft.padding.only(left=side, right=side, top=top, bottom=28))],
-            scroll=ft.ScrollMode.AUTO if scroll else None,
-            expand=True,
+            [ft.Container(col, padding=ft.padding.only(left=side, right=side, top=top, bottom=bottom))],
+            scroll=ft.ScrollMode.AUTO if scroll else None, expand=True,
         )
 
-    def toast(self, msg, color=GREEN):
+    def run_async(self, fn, *args):
         try:
-            self.page.open(ft.SnackBar(ft.Text(msg, color=CREAM), bgcolor=color, duration=1800))
+            self.page.run_task(fn, *args)
+            return True
+        except Exception:
+            return False
+
+    def toast(self, msg, color=None):
+        try:
+            self.page.open(ft.SnackBar(
+                ft.Row([ft.Icon(IC.CHECK_CIRCLE if color is None else IC.ERROR_OUTLINE, color="#FFFFFF", size=20),
+                        ft.Text(msg, color="#FFFFFF", size=14, expand=True)], spacing=10),
+                bgcolor=color or "#1C2420", duration=2200, behavior=ft.SnackBarBehavior.FLOATING,
+                shape=ft.RoundedRectangleBorder(radius=16), margin=ft.margin.only(left=16, right=16, bottom=96),
+            ))
         except Exception:
             pass
 
@@ -90,17 +152,30 @@ class ShumanApp:
         try:
             self.page.launch_url(url)
         except Exception:
-            self.toast("Пайвандро кушода натавонистам", RED)
+            self.toast("Пайвандро кушода натавонистам", C.DANGER)
 
     def go(self, route):
         self.page.go(route)
 
+    def back(self, e=None):
+        if len(self.page.views) > 1:
+            self.page.views.pop()
+            self.go(self.page.views[-1].route)
+        else:
+            self.go("/")
+
     def refresh(self):
         self.route_change(None)
 
-    # ------------------------------------------------------------ background
+    def on_resized(self, e):
+        w = self.width
+        if abs(w - self._last_width) > 60:
+            self._last_width = w
+            self.dirty = True
+            self.refresh()
+
     def bg(self, fn):
-        """Корро дар замина иҷро мекунад (дар веб — фавран)."""
+        """Кор дар замина (дар веб — фавран)."""
         def safe():
             try:
                 fn()
@@ -114,13 +189,19 @@ class ShumanApp:
             except Exception:
                 safe()
 
+    async def io(self, fn, *args):
+        if remote.IS_WEB:
+            return fn(*args)
+        return await asyncio.to_thread(fn, *args)
+
     def _can_auto_refresh(self):
-        r = (self.page.route or "/")
-        return not r.startswith("/admin") and r != "/checkout"
+        r = self.page.route or "/"
+        return not r.startswith("/admin") and r not in ("/checkout", "/login")
 
     def sync_public(self):
         if self.cloud.fetch():
             self.store.prune()
+            self.dirty = True
             if self._can_auto_refresh():
                 self.refresh()
 
@@ -130,18 +211,9 @@ class ShumanApp:
         if self.cloud.logged_in:
             self.cloud.refresh_admin_flag()
 
-    async def io(self, fn, *args):
-        """Даъвати шабака бе бастани экран."""
-        import asyncio
-
-        if remote.IS_WEB:
-            return fn(*args)
-        return await asyncio.to_thread(fn, *args)
-
     def pick_image(self, callback):
-        """Интихоби акс аз дастгоҳ (Android / Windows)."""
         if remote.IS_WEB:
-            self.toast("Дар сайт акс бор кардан намешавад — аз барномаи Windows ё телефон кунед", RED)
+            self.toast("Дар сайт акс бор кардан намешавад — аз барномаи Windows ё телефон кунед", C.DANGER)
             return
         if self.file_picker is None:
             self.file_picker = ft.FilePicker(on_result=self._on_file)
@@ -160,11 +232,64 @@ class ShumanApp:
         self.login_mode = "login"
         self.go("/login")
 
-    def on_resized(self, e):
-        w = self.width
-        if abs(w - self._last_width) > 60:
-            self._last_width = w
-            self.refresh()
+    # -------------------------------------------------------------- animation
+    def enter(self, ctrl, i=0, kind="slide"):
+        """Аниматсияи пайдошавӣ: ҳангоми кушодани экран нарм пайдо мешавад."""
+        d = 300 + 55 * min(i, 10)
+        ctrl.opacity = 0
+        ctrl.animate_opacity = ft.Animation(d, EASE)
+        if kind == "scale":
+            ctrl.scale = 0.4
+            ctrl.animate_scale = SPRING
+        else:
+            ctrl.offset = ft.Offset(0, 0.08)
+            ctrl.animate_offset = ft.Animation(d, EASE_CUBIC)
+        self._enter.append((ctrl, kind))
+        return ctrl
+
+    def play_enter(self):
+        items, self._enter = self._enter, []
+        if not items:
+            return
+
+        def show():
+            for c, kind in items:
+                c.opacity = 1
+                if kind == "scale":
+                    c.scale = 1
+                else:
+                    c.offset = ft.Offset(0, 0)
+
+        async def run():
+            await asyncio.sleep(0.04)
+            show()
+            try:
+                self.page.update()
+            except Exception:
+                pass
+
+        if not self.run_async(run):
+            show()
+
+    def bump_badge(self):
+        b = self.cart_badge
+        if b is None:
+            return
+
+        async def run():
+            b.scale = 1.5
+            try:
+                self.page.update()
+            except Exception:
+                return
+            await asyncio.sleep(0.18)
+            b.scale = 1
+            try:
+                self.page.update()
+            except Exception:
+                pass
+
+        self.run_async(run)
 
     # ----------------------------------------------------------------- router
     def route_change(self, e):
@@ -172,715 +297,950 @@ class ShumanApp:
         path = route.split("?")[0]
         self._last_width = self.width
         self.store.prune()
-        views = []
         try:
-            if path in TABS:
-                self.last_tab = path
-                views.append(self.tab_view(path))
-            elif path.startswith("/product/"):
-                pid = path.split("/")[2] if len(path.split("/")) > 2 else ""
-                views.append(self.tab_view(self.last_tab))
-                views.append(self.product_view(pid) if pid in BY_ID else self.not_found())
-            elif path == "/checkout":
-                views.append(self.tab_view("/cart"))
-                views.append(self.checkout_view() if self.store.cart else self.tab_view("/cart"))
-            elif path.startswith("/success/"):
-                views.append(self.tab_view("/"))
-                views.append(self.success_view(path.split("/")[2]))
-            elif path == "/orders":
-                views.append(self.tab_view("/profile"))
-                views.append(self.orders_view())
-            elif path == "/login":
-                views.append(self.tab_view("/profile"))
-                views.append(self.login_view())
-            elif path == "/admin":
-                views.append(self.tab_view("/profile"))
-                views.append(self.admin.view())
-            elif path.startswith("/admin/product/"):
-                views.append(self.tab_view("/profile"))
-                views.append(self.admin.view())
-                if self.cloud.is_admin:
-                    views.append(self.admin.product_view(path.split("/")[3] or "new"))
-            else:
-                views.append(self.tab_view("/"))
-        except Exception as ex:  # ҳеҷ гоҳ экрани холӣ нишон надиҳем
+            views = self._build_views(path)
+        except Exception as ex:  # ҳеҷ гоҳ экрани холӣ
+            self._enter = []
             views = [self.error_view(ex)]
-        self.page.views.clear()
-        self.page.views.extend(views)
+            self.shell = None
+        pv = self.page.views
+        if pv and views and pv[0] is views[0]:
+            del pv[1:]
+            pv.extend(views[1:])
+        else:
+            pv.clear()
+            pv.extend(views)
         self.page.update()
+        self.play_enter()
+
+    def _build_views(self, path):
+        if path in TABS:
+            self.last_tab = path
+            self.show_tab(path)
+            return [self.shell]
+        base = self.last_tab
+        sub = None
+        if path.startswith("/product/"):
+            parts = path.split("/")
+            pid = parts[2] if len(parts) > 2 else ""
+            sub = [self.product_view(pid) if pid in BY_ID else self.not_found()]
+        elif path == "/checkout":
+            base = "/cart"
+            sub = [self.checkout_view()] if self.store.cart else []
+        elif path.startswith("/success/"):
+            base = "/"
+            sub = [self.success_view(path.split("/")[2])]
+        elif path == "/orders":
+            base = "/profile"
+            sub = [self.orders_view()]
+        elif path == "/login":
+            base = "/profile"
+            sub = [self.login_view()]
+        elif path == "/admin":
+            base = "/profile"
+            sub = [self.admin.view()]
+        elif path.startswith("/admin/product/"):
+            base = "/profile"
+            sub = [self.admin.view()]
+            if self.cloud.is_admin:
+                sub.append(self.admin.product_view(path.split("/")[3] or "new"))
+        else:
+            base = "/"
+            sub = []
+        self.show_tab(base, keep=True)
+        return [self.shell] + sub
 
     def view_pop(self, e):
-        if len(self.page.views) > 1:
-            self.page.views.pop()
-            self.go(self.page.views[-1].route)
+        self.back()
 
-    # --------------------------------------------------------------- tab shell
-    def nav_bar(self, path):
-        count = self.store.cart_count
+    # ------------------------------------------------------------------ shell
+    def ensure_shell(self):
+        if self.shell is not None:
+            return
+        self.body = ft.AnimatedSwitcher(
+            content=ft.Container(), transition=ft.AnimatedSwitcherTransition.FADE,
+            duration=280, reverse_duration=140, switch_in_curve=EASE, switch_out_curve=EASE,
+        )
+        self.nav = self.build_nav()
+        self.shell = ft.View(
+            route="/", bgcolor=C.BG, padding=0,
+            controls=[ft.SafeArea(ft.Stack([
+                ft.Container(self.body, left=0, right=0, top=0, bottom=0),
+                ft.Container(self.nav, left=0, right=0, bottom=0, alignment=ft.alignment.bottom_center),
+            ], expand=True), expand=True)],
+        )
+        self.shell_tab = None
+
+    def show_tab(self, path, keep=False):
+        """Ҷадвалро дар shell нишон медиҳад; агар чизе иваз нашуда бошад, аз нав намесозад (scroll нигоҳ дошта мешавад)."""
+        self.ensure_shell()
+        self.shell.route = path
+        if self.dirty or self.shell_tab != path:
+            builders = {"/": self.home, "/catalog": self.catalog, "/cart": self.cart,
+                        "/favorites": self.favorites, "/profile": self.profile}
+            self._building_tab = True
+            try:
+                self.body.content = builders[path]()
+            finally:
+                self._building_tab = False
+            self.shell_tab = path
+            self.dirty = False
+        self.update_nav(path)
+
+    def build_nav(self):
         items = [
-            (IC.HOME_OUTLINED, IC.HOME_ROUNDED, "Асосӣ"),
-            (IC.GRID_VIEW_OUTLINED, IC.GRID_VIEW_ROUNDED, "Каталог"),
-            (IC.FAVORITE_BORDER, IC.FAVORITE, "Дӯстдошта"),
-            (IC.SHOPPING_BAG_OUTLINED, IC.SHOPPING_BAG, f"Сабад{f' ({count})' if count else ''}"),
-            (IC.PERSON_OUTLINE, IC.PERSON, "Профил"),
+            ("/", IC.HOME_OUTLINED, IC.HOME_ROUNDED, "Асосӣ"),
+            ("/catalog", IC.GRID_VIEW_OUTLINED, IC.GRID_VIEW_ROUNDED, "Каталог"),
+            ("/cart", None, None, "Сабад"),
+            ("/favorites", IC.FAVORITE_BORDER, IC.FAVORITE_ROUNDED, "Дӯстдошта"),
+            ("/profile", IC.PERSON_OUTLINE, IC.PERSON_ROUNDED, "Профил"),
         ]
-        return ft.NavigationBar(
-            selected_index=TABS.index(path),
-            bgcolor=CARD,
-            indicator_color=GREEN_SOFT,
-            height=68,
-            label_behavior=ft.NavigationBarLabelBehavior.ALWAYS_SHOW,
-            destinations=[ft.NavigationBarDestination(icon=a, selected_icon=b, label=c) for a, b, c in items],
-            on_change=lambda e: self.go(TABS[int(e.control.selected_index)]),
+        cells = []
+        self.nav_refs = {}
+        for route, ic, ic_on, name in items:
+            if route == "/cart":
+                self.cart_badge = ft.Container(
+                    ft.Text("0", size=10, color="#FFFFFF", weight=ft.FontWeight.W_800),
+                    bgcolor=C.ACCENT, width=20, height=20, border_radius=10, alignment=ft.alignment.center,
+                    right=-2, top=-2, visible=False, animate_scale=FAST, border=ft.border.all(2, C.SURFACE),
+                )
+                center = ft.Container(
+                    ft.Stack([
+                        ft.Container(ft.Icon(IC.SHOPPING_BAG_OUTLINED, color=C.ON_PRIMARY, size=24), width=54,
+                                     height=54, border_radius=27, bgcolor=C.PRIMARY, alignment=ft.alignment.center,
+                                     shadow=[ft.BoxShadow(blur_radius=18, color="#40103D2E", offset=ft.Offset(0, 6))]),
+                        self.cart_badge,
+                    ], width=58, height=58),
+                    on_click=lambda e: self.go("/cart"), tooltip="Сабад", animate_scale=FAST,
+                )
+                self.nav_refs[route] = (center, None, None, None)
+                cells.append(ft.Container(center, expand=1, alignment=ft.alignment.center))
+                continue
+            ico = ft.Icon(ic, size=24, color=C.SUB)
+            txt = ft.Text(name, size=10, weight=ft.FontWeight.W_600, color=C.SUB)
+            pill = ft.Container(ico, padding=ft.padding.symmetric(horizontal=16, vertical=5), border_radius=20,
+                                animate=NORMAL)
+            cell = ft.Container(
+                ft.Column([pill, txt], spacing=3, horizontal_alignment=ft.CrossAxisAlignment.CENTER, tight=True),
+                expand=1, on_click=lambda e, r=route: self.go(r), alignment=ft.alignment.center,
+            )
+            self.nav_refs[route] = (cell, pill, ico, txt, ic, ic_on)
+            cells.append(cell)
+        bar = ft.Container(
+            ft.Row(cells, alignment=ft.MainAxisAlignment.SPACE_AROUND,
+                   vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            bgcolor=C.SURFACE, border_radius=30, height=72, shadow=shadow(1.2),
+            padding=ft.padding.symmetric(horizontal=6), width=min(self.width - 24, 560),
         )
+        return ft.Container(bar, padding=ft.padding.only(left=12, right=12, bottom=12), alignment=ft.alignment.center)
 
-    def tab_view(self, path):
-        builders = {
-            "/": self.home,
-            "/catalog": self.catalog,
-            "/favorites": self.favorites,
-            "/cart": self.cart,
-            "/profile": self.profile,
-        }
-        return ft.View(
-            route=path,
-            controls=[ft.SafeArea(builders[path](), expand=True)],
-            navigation_bar=self.nav_bar(path),
-            bgcolor=CREAM,
-            padding=0,
-        )
+    def update_nav(self, active):
+        for route, ref in self.nav_refs.items():
+            if route == "/cart":
+                ref[0].scale = 1.08 if active == "/cart" else 1
+                continue
+            cell, pill, ico, txt, ic, ic_on = ref
+            on = route == active
+            pill.bgcolor = C.PRIMARY_SOFT if on else None
+            ico.name = ic_on if on else ic
+            ico.color = C.PRIMARY if on else C.SUB
+            txt.color = C.PRIMARY if on else C.SUB
+            txt.weight = ft.FontWeight.W_800 if on else ft.FontWeight.W_600
+        n = self.store.cart_count
+        if self.cart_badge is not None:
+            self.cart_badge.visible = n > 0
+            self.cart_badge.content.value = str(n) if n < 100 else "99+"
 
-    def sub_view(self, route, heading, body, bottom=None):
+    def sub_view(self, route, heading, body, bottom=None, actions=None):
         controls = [body]
         if bottom is not None:
             side = max(0, (self.width - MAX_WIDTH) / 2)
             controls.append(ft.Container(
-                bottom, bgcolor=CARD, padding=ft.padding.only(left=16 + side, right=16 + side, top=12, bottom=14),
-                border=ft.border.only(top=ft.BorderSide(1, LINE)),
+                bottom, bgcolor=C.SURFACE, padding=ft.padding.only(left=18 + side, right=18 + side, top=14, bottom=16),
+                shadow=[ft.BoxShadow(blur_radius=20, color=C.SHADOW, offset=ft.Offset(0, -4))],
+                border_radius=ft.border_radius.only(top_left=26, top_right=26),
             ))
         return ft.View(
             route=route,
             appbar=ft.AppBar(
-                title=ft.Text(heading, weight=ft.FontWeight.W_700, size=18, color=INK),
-                bgcolor=CREAM, color=INK, center_title=True, elevation=0,
+                leading=ft.Container(circle_button(IC.ARROW_BACK_ROUNDED, self.back, 40), padding=ft.padding.only(left=8)),
+                leading_width=56,
+                title=ft.Text(heading, weight=ft.FontWeight.W_800, size=18, color=C.TEXT),
+                bgcolor=C.BG, center_title=True, elevation=0, actions=actions or [],
             ),
             controls=[ft.SafeArea(ft.Column(controls, spacing=0, expand=True), expand=True)],
-            bgcolor=CREAM,
-            padding=0,
+            bgcolor=C.BG, padding=0,
         )
 
     # ------------------------------------------------------------- components
-    def logo_header(self):
-        return ft.Row(
-            [
-                ft.Row([
-                    ft.Image(src="logo_dark.png", width=34, height=34),
-                    ft.Column([
-                        ft.Text(config.BRAND, size=20, weight=ft.FontWeight.W_900, color=GREEN),
-                        ft.Text(config.TAGLINE.upper(), size=9, color=GOLD, weight=ft.FontWeight.W_700),
-                    ], spacing=0),
-                ], spacing=10),
-                ft.Row([
-                    ft.IconButton(IC.CHAT_OUTLINED, icon_color=GREEN, tooltip="WhatsApp",
-                                  on_click=lambda e: self.open_url(f"https://wa.me/{config.WHATSAPP}")),
-                    self.cart_button(),
-                ], spacing=0),
-            ],
-            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-        )
-
-    def cart_button(self):
-        count = self.store.cart_count
-        badge = ft.Container(
-            ft.Text(str(count), size=10, color=CREAM, weight=ft.FontWeight.W_700),
-            bgcolor=GOLD, width=18, height=18, border_radius=9, alignment=ft.alignment.center,
-            right=4, top=4, visible=count > 0,
-        )
-        return ft.Stack([
-            ft.IconButton(IC.SHOPPING_BAG_OUTLINED, icon_color=GREEN, on_click=lambda e: self.go("/cart")),
-            badge,
-        ], width=48, height=48)
-
-    def search_box(self, on_submit, value="", autofocus=False, on_change=None):
-        return ft.TextField(
-            value=value,
-            hint_text="Ҷустуҷӯи либос…",
-            prefix_icon=IC.SEARCH,
-            border_radius=16,
-            border_color=LINE,
-            focused_border_color=GREEN,
-            filled=True,
-            fill_color=CARD,
-            content_padding=ft.padding.symmetric(horizontal=14, vertical=12),
-            text_size=15,
-            autofocus=autofocus,
-            on_submit=on_submit,
-            on_change=on_change,
-        )
-
-    def fav_button(self, p, size=20, bg=True):
-        btn = ft.IconButton(
-            icon=IC.FAVORITE if self.store.is_fav(p["id"]) else IC.FAVORITE_BORDER,
-            icon_color=RED if self.store.is_fav(p["id"]) else INK,
-            icon_size=size,
-            bgcolor=CARD if bg else None,
-            tooltip="Дӯстдошта",
-        )
+    def fav_button(self, p, size=36):
+        on = self.store.is_fav(p["id"])
+        ico = ft.Icon(IC.FAVORITE_ROUNDED if on else IC.FAVORITE_BORDER_ROUNDED,
+                      color=C.DANGER if on else C.TEXT, size=size * 0.52)
+        btn = ft.Container(ico, width=size, height=size, border_radius=size / 2, bgcolor=C.SURFACE,
+                           alignment=ft.alignment.center, tooltip="Дӯстдошта", animate_scale=SPRING,
+                           shadow=shadow(0.3))
 
         def toggle(e):
-            on = self.store.toggle_fav(p["id"])
-            btn.icon = IC.FAVORITE if on else IC.FAVORITE_BORDER
-            btn.icon_color = RED if on else INK
-            self.page.update()
-            self.toast("Ба дӯстдоштаҳо илова шуд" if on else "Аз дӯстдоштаҳо хориҷ шуд")
-            if self.page.route == "/favorites":
+            now = self.store.toggle_fav(p["id"])
+            ico.name = IC.FAVORITE_ROUNDED if now else IC.FAVORITE_BORDER_ROUNDED
+            ico.color = C.DANGER if now else C.TEXT
+            btn.scale = 1.25
+            self.dirty = True
+            try:
+                self.page.update()
+            except Exception:
+                pass
+
+            async def settle():
+                await asyncio.sleep(0.15)
+                btn.scale = 1
+                try:
+                    self.page.update()
+                except Exception:
+                    pass
+
+            self.run_async(settle)
+            self.toast("Ба дӯстдоштаҳо илова шуд" if now else "Аз дӯстдоштаҳо хориҷ шуд")
+            if self.shell_tab == "/favorites" and len(self.page.views) == 1:
                 self.refresh()
 
         btn.on_click = toggle
         return btn
 
     def price_row(self, p, size=15):
-        parts = [ft.Text(money(p["price"]), size=size, weight=ft.FontWeight.W_800, color=GREEN)]
+        parts = [ft.Text(money(p["price"]), size=size, weight=ft.FontWeight.W_800, color=C.TEXT)]
         if discount_percent(p):
-            parts.append(ft.Text(money(p["old_price"]), size=size - 3, color=MUTED,
+            parts.append(ft.Text(money(p["old_price"]), size=size - 3, color=C.SUB,
                                  style=ft.TextStyle(decoration=ft.TextDecoration.LINE_THROUGH)))
-        return ft.Row(parts, spacing=8, wrap=True)
+        return ft.Row(parts, spacing=8, wrap=True, vertical_alignment=ft.CrossAxisAlignment.END)
 
-    def badge(self, label, bg, fg=CREAM):
-        return ft.Container(ft.Text(label, size=11, weight=ft.FontWeight.W_700, color=fg),
-                            bgcolor=bg, border_radius=8, padding=ft.padding.symmetric(horizontal=8, vertical=4))
-
-    def product_card(self, p, width=None):
-        tags = []
+    def product_card(self, p, width=None, img_h=None):
+        img_h = img_h or (240 if self.wide else 200)
+        tag = None
         d = discount_percent(p)
         if d:
-            tags.append(self.badge(f"−{d}%", RED))
+            tag = badge(f"−{d}%", C.DANGER)
         elif "new" in p["tags"]:
-            tags.append(self.badge("НАВ", GREEN))
+            tag = badge("НАВ", C.PRIMARY, C.ON_PRIMARY)
         elif "hit" in p["tags"]:
-            tags.append(self.badge("ХИТ", GOLD))
-
-        dots = ft.Row([
-            ft.Container(width=12, height=12, border_radius=6, bgcolor=COLOR_INFO[c][1],
-                         border=ft.border.all(1, LINE)) for c in p["colors"][:5]
-        ], spacing=4)
-
-        return ft.Container(
-            width=width,
-            bgcolor=CARD,
-            border_radius=18,
-            border=ft.border.all(1, LINE),
-            clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
+            tag = badge("ХИТ", C.ACCENT)
+        dots = ft.Row([ft.Container(width=10, height=10, border_radius=5, bgcolor=COLOR_INFO[c][1],
+                                    border=ft.border.all(1, C.BORDER)) for c in p["colors"][:4]]
+                      + ([ft.Text(f"+{len(p['colors']) - 4}", size=10, color=C.SUB)] if len(p["colors"]) > 4 else []),
+                      spacing=4)
+        cat = next((c["name"] for c in CATEGORIES if c["id"] == p["category"]), "")
+        box = ft.Container(
+            width=width, animate_scale=FAST,
             on_click=lambda e: self.go(f"/product/{p['id']}"),
-            ink=True,
             content=ft.Column([
                 ft.Stack([
-                    ft.Container(
-                        height=200,
-                        image=ft.DecorationImage(src=image_for(p), fit=ft.ImageFit.COVER),
-                        bgcolor=SAND,
-                    ),
-                    ft.Container(ft.Row(tags, tight=True), left=10, top=10),
-                    ft.Container(self.fav_button(p, size=18), right=4, top=4),
-                ], height=200),
+                    ft.Container(height=img_h, border_radius=22, bgcolor=C.SURFACE_2,
+                                 image=ft.DecorationImage(src=image_for(p), fit=ft.ImageFit.COVER)),
+                    ft.Container(tag, left=10, top=10) if tag else ft.Container(),
+                    ft.Container(self.fav_button(p, 34), right=8, top=8),
+                ], height=img_h),
                 ft.Container(ft.Column([
-                    ft.Text(p["name"], size=14, weight=ft.FontWeight.W_700, color=INK,
-                            max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-                    ft.Row([ft.Icon(IC.STAR_ROUNDED, color=GOLD, size=14),
-                            ft.Text(f"{p['rating']}", size=12, color=MUTED),
-                            ft.Container(expand=True), dots], spacing=3),
-                    self.price_row(p, 15),
-                ], spacing=6), padding=ft.padding.only(left=12, right=12, top=10, bottom=12)),
+                    ft.Text(cat, size=11, color=C.SUB, max_lines=1),
+                    ft.Text(p["name"], size=14, weight=ft.FontWeight.W_700, color=C.TEXT, max_lines=1,
+                            overflow=ft.TextOverflow.ELLIPSIS),
+                    ft.Row([ft.Container(self.price_row(p, 15), expand=True), dots],
+                           vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                ], spacing=3), padding=ft.padding.only(left=4, right=4, top=10, bottom=4)),
             ], spacing=0, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
         )
 
-    def product_grid(self, items):
-        if not items:
-            return self.empty(IC.SEARCH_OFF, "Ҳеҷ чиз ёфт нашуд", "Калимаи дигар ё категорияи дигарро санҷед.")
-        return ft.ResponsiveRow(
-            [ft.Container(self.product_card(p), col={"xs": 6, "sm": 4, "md": 3, "xl": 3}) for p in items],
-            spacing=12, run_spacing=12,
-        )
+        def hover(e):
+            box.scale = 1.03 if e.data == "true" else 1
+            try:
+                box.update()
+            except Exception:
+                pass
 
-    def section(self, heading, action=None, on_action=None):
-        row = [title(heading, 19)]
+        box.on_hover = hover
+        return box
+
+    def product_grid(self, items, animate=True):
+        if not items:
+            return self.empty(IC.SEARCH_OFF_ROUNDED, "Ҳеҷ чиз ёфт нашуд", "Калимаи дигар ё категорияи дигарро санҷед.")
+        cells = []
+        for i, p in enumerate(items):
+            cell = ft.Container(self.product_card(p), col={"xs": 6, "sm": 4, "md": 3, "xl": 3})
+            cells.append(self.enter(cell, i) if animate else cell)
+        return ft.ResponsiveRow(cells, spacing=14, run_spacing=20)
+
+    def section(self, heading, action=None, on_action=None, sub=None):
+        left = ft.Column([title(heading, 20)] + ([ft.Text(sub, size=12, color=C.SUB)] if sub else []), spacing=0)
+        row = [left]
         if action:
-            row.append(ft.TextButton(action, on_click=on_action,
-                                     style=ft.ButtonStyle(color=GREEN)))
-        return ft.Row(row, alignment=ft.MainAxisAlignment.SPACE_BETWEEN)
+            row.append(ft.Container(
+                ft.Row([ft.Text(action, size=13, weight=ft.FontWeight.W_700, color=C.PRIMARY),
+                        ft.Icon(IC.ARROW_FORWARD_ROUNDED, size=16, color=C.PRIMARY)], spacing=4, tight=True),
+                on_click=on_action, padding=ft.padding.symmetric(horizontal=8, vertical=6), border_radius=12, ink=True))
+        return ft.Row(row, alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                      vertical_alignment=ft.CrossAxisAlignment.END)
 
     def empty(self, ic, heading, sub, action=None, on_action=None):
         items = [
-            ft.Container(ft.Icon(ic, size=42, color=GREEN), bgcolor=GREEN_SOFT, width=96, height=96,
-                         border_radius=48, alignment=ft.alignment.center),
-            ft.Text(heading, size=18, weight=ft.FontWeight.W_800, color=INK, text_align=ft.TextAlign.CENTER),
-            ft.Text(sub, size=14, color=MUTED, text_align=ft.TextAlign.CENTER),
+            self.enter(ft.Container(ft.Icon(ic, size=44, color=C.PRIMARY), bgcolor=C.PRIMARY_SOFT, width=108,
+                                    height=108, border_radius=54, alignment=ft.alignment.center), kind="scale"),
+            ft.Text(heading, size=20, weight=ft.FontWeight.W_800, color=C.TEXT, text_align=ft.TextAlign.CENTER),
+            ft.Text(sub, size=14, color=C.SUB, text_align=ft.TextAlign.CENTER),
         ]
         if action:
-            items.append(ft.Container(primary_button(action, on_action), width=240, padding=ft.padding.only(top=8)))
-        return ft.Container(
-            ft.Column(items, horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=12),
-            padding=ft.padding.symmetric(vertical=48), alignment=ft.alignment.center,
-        )
+            items.append(ft.Container(primary_button(action, on_action), padding=ft.padding.only(top=10)))
+        return ft.Container(ft.Column(items, horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=12),
+                            padding=ft.padding.symmetric(vertical=56, horizontal=20), alignment=ft.alignment.center)
+
+    def top_bar(self, heading=None):
+        if heading:
+            left = title(heading, 28)
+        else:
+            hello = "Хуш омадед"
+            if self.cloud.logged_in:
+                first = (self.store.profile.get("name") or self.cloud.session.get("name") or "").split(" ")[0]
+                if first:
+                    hello = f"Салом, {first} 👋"
+            left = ft.Row([
+                ft.Container(ft.Image(src="logo_light.png" if self.dark else "logo_dark.png", width=26, height=26),
+                             width=44, height=44, border_radius=14, bgcolor=C.SURFACE, alignment=ft.alignment.center,
+                             shadow=shadow(0.4)),
+                ft.Column([ft.Text(hello, size=12, color=C.SUB),
+                           ft.Text(config.BRAND, size=20, weight=ft.FontWeight.W_900, color=C.TEXT)], spacing=0),
+            ], spacing=12)
+        return ft.Row([
+            left,
+            ft.Row([circle_button(IC.SEARCH_ROUNDED, self.open_search, tooltip="Ҷустуҷӯ")], spacing=8),
+        ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN)
+
+    def open_search(self, e=None):
+        self.focus_search = True
+        self.query = ""
+        self.category = "all"
+        self.dirty = True
+        self.go("/catalog")
 
     # ------------------------------------------------------------------- home
-    def home(self):
-        def do_search(e):
-            self.query = (e.control.value or "").strip()
-            self.category = "all"
-            self.go("/catalog")
+    def hero_slides(self):
+        slides = [{
+            "badge": config.HERO_BADGE, "title": config.HERO_TITLE.replace("\\n", "\n"),
+            "sub": config.HERO_SUBTITLE, "cta": "Харид кардан", "action": lambda e: self.open_category("all"),
+            "img": next((p for p in PRODUCTS if "new" in p["tags"]), PRODUCTS[0] if PRODUCTS else None),
+        }]
+        sale = [p for p in PRODUCTS if discount_percent(p)]
+        if sale:
+            best = max(discount_percent(p) for p in sale)
+            slides.append({"badge": "ТАХФИФҲО", "title": f"То −{best}%\nбарои {len(sale)} маҳсулот",
+                           "sub": "Нархҳои махсус — то тамом шудани захира.", "cta": "Дидан",
+                           "action": lambda e: self.open_category("all", "sale"),
+                           "img": max(sale, key=discount_percent)})
+        if config.FREE_DELIVERY_FROM:
+            slides.append({"badge": "РАСОНИДАН", "title": "Ройгон\nдар Душанбе",
+                           "sub": f"Ҳангоми фармоиш аз {money(config.FREE_DELIVERY_FROM)}. Пардохт — ҳангоми гирифтан.",
+                           "cta": "Каталог", "action": lambda e: self.open_category("all"),
+                           "img": next((p for p in PRODUCTS if p["category"] == "jackets"), None)})
+        return slides
 
-        hero = ft.Container(
-            border_radius=24,
-            padding=24,
-            gradient=ft.LinearGradient(begin=ft.alignment.top_left, end=ft.alignment.bottom_right,
-                                       colors=[GREEN, GREEN_2]),
+    def hero_slide(self, s, i, height):
+        g = HERO_GRADIENTS[i % len(HERO_GRADIENTS)]
+        img = None
+        if s.get("img"):
+            img = ft.Container(width=height * 0.82, height=height * 0.82, border_radius=24,
+                               image=ft.DecorationImage(src=image_for(s["img"]), fit=ft.ImageFit.COVER),
+                               rotate=0.06, shadow=[ft.BoxShadow(blur_radius=30, color="#55000000",
+                                                                                offset=ft.Offset(0, 12))])
+        return ft.Container(
+            key=f"slide{i}", height=height, border_radius=28, padding=ft.padding.only(left=24, right=12, top=20, bottom=20),
+            gradient=ft.LinearGradient(begin=ft.alignment.top_left, end=ft.alignment.bottom_right, colors=g),
             content=ft.Row([
                 ft.Column([
-                    self.badge(config.HERO_BADGE, GOLD) if config.HERO_BADGE else ft.Container(),
-                    ft.Text(config.HERO_TITLE.replace("\\n", "\n"), size=26, weight=ft.FontWeight.W_900,
-                            color=CREAM),
-                    ft.Text(config.HERO_SUBTITLE, size=13, color="#CFDCD3"),
+                    badge(s["badge"], "#33FFFFFF") if s.get("badge") else ft.Container(),
+                    ft.Text(s["title"], size=26 if self.width < 600 else 34, weight=ft.FontWeight.W_900,
+                            color="#FFFFFF", max_lines=3),
+                    ft.Text(s["sub"], size=13, color="#D6E2DB", max_lines=2),
                     ft.Container(
-                        ft.Row([ft.Text("Харид кардан", color=GREEN, weight=ft.FontWeight.W_700),
-                                ft.Icon(IC.ARROW_FORWARD_ROUNDED, color=GREEN, size=18)], tight=True, spacing=6),
-                        bgcolor=CREAM, border_radius=12, padding=ft.padding.symmetric(horizontal=18, vertical=11),
-                        on_click=lambda e: self._open_category("all"), ink=True,
-                    ),
-                ], spacing=12, expand=True),
-                ft.Image(src="logo_light.png", width=110 if self.width < 600 else 170, opacity=0.9),
-            ], vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                        ft.Row([ft.Text(s["cta"], color="#111111", size=13, weight=ft.FontWeight.W_800),
+                                ft.Icon(IC.ARROW_FORWARD_ROUNDED, color="#111111", size=16)], tight=True, spacing=6),
+                        bgcolor="#FFFFFF", border_radius=22, padding=ft.padding.symmetric(horizontal=18, vertical=10),
+                        on_click=s["action"], ink=True),
+                ], spacing=10, expand=True, alignment=ft.MainAxisAlignment.CENTER),
+            ] + ([img] if img and self.width >= 360 else []), vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=8),
         )
 
-        cats = ft.Row(scroll=ft.ScrollMode.HIDDEN, spacing=14, controls=[
-            ft.Container(
+    def hero(self):
+        slides = self.hero_slides()
+        height = 220 if self.width < 700 else 300
+        state = {"i": 0}
+        switcher = ft.AnimatedSwitcher(self.hero_slide(slides[0], 0, height),
+                                       transition=ft.AnimatedSwitcherTransition.FADE, duration=550,
+                                       reverse_duration=300, switch_in_curve=EASE, switch_out_curve=EASE)
+        dots = ft.Row(alignment=ft.MainAxisAlignment.CENTER, spacing=6)
+
+        def paint():
+            dots.controls = [ft.Container(width=22 if j == state["i"] else 8, height=8, border_radius=4,
+                                          bgcolor=C.PRIMARY if j == state["i"] else C.BORDER, animate=NORMAL,
+                                          on_click=lambda e, j=j: show(j))
+                             for j in range(len(slides))]
+
+        def show(j):
+            state["i"] = j % len(slides)
+            switcher.content = self.hero_slide(slides[state["i"]], state["i"], height)
+            paint()
+            try:
+                self.page.update()
+            except Exception:
+                pass
+
+        paint()
+        self._carousel += 1
+        token = self._carousel
+
+        async def autoplay():
+            while token == self._carousel:
+                await asyncio.sleep(5)
+                if token != self._carousel:
+                    return
+                if self.shell_tab == "/" and len(self.page.views) == 1 and len(slides) > 1:
+                    show(state["i"] + 1)
+
+        if len(slides) > 1:
+            self.run_async(autoplay)
+        return ft.Column([switcher, dots] if len(slides) > 1 else [switcher], spacing=12)
+
+    def home(self):
+        cats = ft.Row(scroll=ft.ScrollMode.HIDDEN, spacing=12, controls=[
+            self.enter(ft.Container(
                 ft.Column([
-                    ft.Container(ft.Icon(icon(c["icon"]), color=GREEN, size=24), width=60, height=60,
-                                 bgcolor=CARD, border_radius=20, border=ft.border.all(1, LINE),
-                                 alignment=ft.alignment.center),
-                    ft.Text(c["name"], size=11, color=INK, weight=ft.FontWeight.W_600),
-                ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=6),
-                on_click=lambda e, cid=c["id"]: self._open_category(cid),
-            ) for c in CATEGORIES if c["id"] != "all"
+                    ft.Container(ft.Icon(icon(c["icon"]), color=C.PRIMARY, size=26), width=64, height=64,
+                                 border_radius=22, bgcolor=C.SURFACE, alignment=ft.alignment.center, shadow=shadow(0.4)),
+                    ft.Text(c["name"], size=11, color=C.TEXT, weight=ft.FontWeight.W_600),
+                ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=8),
+                on_click=lambda e, cid=c["id"]: self.open_category(cid), padding=ft.padding.only(top=4, bottom=4),
+            ), i) for i, c in enumerate(CATEGORIES) if c["id"] != "all"
         ])
 
         def strip(items):
-            return ft.Row([self.product_card(p, width=180) for p in items], scroll=ft.ScrollMode.HIDDEN, spacing=12)
+            return ft.Row([self.enter(self.product_card(p, width=190), i) for i, p in enumerate(items)],
+                          scroll=ft.ScrollMode.HIDDEN, spacing=14)
 
         new = [p for p in PRODUCTS if "new" in p["tags"]]
-        hits = [p for p in PRODUCTS if "hit" in p["tags"]]
+        hits = [p for p in PRODUCTS if "hit" in p["tags"]] or PRODUCTS[:8]
         sale = [p for p in PRODUCTS if discount_percent(p)]
 
-        promo = ft.Container(
-            bgcolor=GOLD_SOFT, border_radius=20, padding=18, border=ft.border.all(1, "#E8D6B8"),
-            content=ft.Row([
-                ft.Container(ft.Icon(IC.LOCAL_SHIPPING_OUTLINED, color=GOLD, size=26), bgcolor=CARD,
-                             width=52, height=52, border_radius=16, alignment=ft.alignment.center),
-                ft.Column([
-                    ft.Text(f"Расонидани ройгон аз {money(config.FREE_DELIVERY_FROM)}", weight=ft.FontWeight.W_800,
-                            color=INK, size=14),
-                    ft.Text("Дар Душанбе. Рамзи WELCOME — тахфифи 15% барои фармоиши аввал.", size=12, color=MUTED),
-                ], spacing=3, expand=True),
-            ], spacing=14),
-        )
+        perks = ft.ResponsiveRow([
+            ft.Container(self._perk_tile(IC.LOCAL_SHIPPING_OUTLINED, "Расонидан",
+                                         f"Душанбе — {money(config.DELIVERY_DUSHANBE)}" if config.DELIVERY_DUSHANBE
+                                         else "Дар тамоми Тоҷикистон"), col={"xs": 12, "sm": 4}),
+            ft.Container(self._perk_tile(IC.PAYMENTS_OUTLINED, "Пардохт", "Ҳангоми гирифтан"), col={"xs": 12, "sm": 4}),
+            ft.Container(self._perk_tile(IC.CACHED_ROUNDED, "Иваз", "Дар давоми 14 рӯз"), col={"xs": 12, "sm": 4}),
+        ], spacing=12, run_spacing=12)
 
-        return self.wrap(
-            self.logo_header(),
-            self.search_box(do_search),
-            hero,
-            cats,
-            self.section("Навигариҳо", "Ҳама", lambda e: self._open_category("all", "new")),
-            strip(new),
-            promo,
-            self.section("Хитҳои фурӯш", "Ҳама", lambda e: self._open_category("all", "popular")),
-            self.product_grid(hits),
-            self.section("Тахфифҳо", "Ҳама", lambda e: self._open_category("all", "sale")),
-            strip(sale),
-            self.footer(),
-        )
+        blocks = [self.top_bar(), self.enter(self.hero()), cats]
+        if new:
+            blocks += [self.section("Навигариҳо", "Ҳама", lambda e: self.open_category("all", "new"),
+                                    "Коллексияи охирин"), strip(new)]
+        blocks += [self.section("Маъмул", "Ҳама", lambda e: self.open_category("all", "popular"),
+                                "Интихоби харидорони мо"), self.product_grid(hits)]
+        if sale:
+            blocks += [self.section("Тахфифҳо", "Ҳама", lambda e: self.open_category("all", "sale")), strip(sale)]
+        blocks += [perks, self.footer()]
+        return self.wrap(*blocks, spacing=22)
 
-    def _open_category(self, cid, sort=None):
+    def _perk_tile(self, ic, head, sub):
+        return card(ft.Row([
+            ft.Container(ft.Icon(ic, color=C.PRIMARY, size=22), width=44, height=44, border_radius=14,
+                         bgcolor=C.PRIMARY_SOFT, alignment=ft.alignment.center),
+            ft.Column([ft.Text(head, size=14, weight=ft.FontWeight.W_700, color=C.TEXT),
+                       ft.Text(sub, size=12, color=C.SUB)], spacing=1, expand=True),
+        ], spacing=12), padding=14, radius=20)
+
+    def open_category(self, cid, sort=None):
         self.category = cid
         self.query = ""
+        self.focus_search = False
         if sort:
             self.sort = sort
+        self.dirty = True
         self.go("/catalog")
 
     def footer(self):
         return ft.Container(
-            padding=ft.padding.only(top=10),
+            padding=ft.padding.only(top=8),
             content=ft.Column([
-                ft.Divider(color=LINE),
-                ft.Row([
-                    ft.Text(f"© 2026 {config.BRAND}", size=12, color=MUTED),
-                    ft.Text(config.ADDRESS, size=12, color=MUTED),
-                ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, wrap=True),
+                ft.Divider(color=C.BORDER),
+                ft.Row([ft.Text(f"© 2026 {config.BRAND}", size=12, color=C.SUB),
+                        ft.Text(config.ADDRESS, size=12, color=C.SUB) if filled(config.ADDRESS) else ft.Container()],
+                       alignment=ft.MainAxisAlignment.SPACE_BETWEEN, wrap=True),
             ]),
         )
 
     # ---------------------------------------------------------------- catalog
+    SORTS = [("popular", "Маъмул", "LOCAL_FIRE_DEPARTMENT_OUTLINED"), ("new", "Навтарин", "NEW_RELEASES_OUTLINED"),
+             ("cheap", "Арзонтар", "ARROW_UPWARD_ROUNDED"), ("expensive", "Қиматтар", "ARROW_DOWNWARD_ROUNDED"),
+             ("sale", "Тахфифҳо", "LOCAL_OFFER_OUTLINED")]
+
     def filtered(self):
-        items = PRODUCTS
+        items = list(PRODUCTS)
         if self.category != "all":
             items = [p for p in items if p["category"] == self.category]
         q = self.query.lower().strip()
         if q:
-            cat_names = {c["id"]: c["name"].lower() for c in CATEGORIES}
-            items = [p for p in items if q in p["name"].lower() or q in p["desc"].lower()
-                     or q in cat_names.get(p["category"], "")
-                     or any(q in COLOR_INFO[c][0].lower() for c in p["colors"])]
+            names = {c["id"]: c["name"].lower() for c in CATEGORIES}
+            items = [p for p in items if q in p["name"].lower() or q in p.get("desc", "").lower()
+                     or q in names.get(p["category"], "") or any(q in COLOR_INFO[c][0].lower() for c in p["colors"])]
         if self.sort == "cheap":
-            items = sorted(items, key=lambda p: p["price"])
+            items.sort(key=lambda p: p["price"])
         elif self.sort == "expensive":
-            items = sorted(items, key=lambda p: -p["price"])
+            items.sort(key=lambda p: -p["price"])
         elif self.sort == "new":
-            items = sorted(items, key=lambda p: "new" not in p["tags"])
+            items.sort(key=lambda p: "new" not in p["tags"])
         elif self.sort == "sale":
-            items = sorted(items, key=lambda p: -discount_percent(p))
+            items.sort(key=lambda p: -discount_percent(p))
         else:
-            items = sorted(items, key=lambda p: -p["reviews"])
+            items.sort(key=lambda p: ("hit" not in p["tags"], p.get("sort", 100)))
         return items
 
     def catalog(self):
-        grid_holder = ft.Container(self.product_grid(self.filtered()))
-        count = ft.Text(f"{len(self.filtered())} маҳсулот", size=13, color=MUTED)
+        holder = ft.Container(self.product_grid(self.filtered()))
+        count = ft.Text("", size=13, color=C.SUB)
         chips_row = ft.Row(scroll=ft.ScrollMode.HIDDEN, spacing=8)
+        sort_label = ft.Text("", size=13, weight=ft.FontWeight.W_700, color=C.TEXT)
 
-        def update_results():
+        def paint():
             items = self.filtered()
-            grid_holder.content = self.product_grid(items)
             count.value = f"{len(items)} маҳсулот"
-            build_chips()
-            self.page.update()
+            sort_label.value = dict((k, n) for k, n, _ in self.SORTS).get(self.sort, "Маъмул")
+            chips_row.controls = [chip(c["name"], self.category == c["id"], lambda e, cid=c["id"]: set_cat(cid))
+                                  for c in CATEGORIES]
+            return items
 
-        def build_chips():
-            chips_row.controls = [
-                chip(c["name"], self.category == c["id"], lambda e, cid=c["id"]: set_cat(cid))
-                for c in CATEGORIES
-            ]
+        def update_results(animate=False):
+            items = paint()
+            holder.content = self.product_grid(items, animate=animate)
+            try:
+                self.page.update()
+            except Exception:
+                pass
+            if animate:
+                self.play_enter()
 
         def set_cat(cid):
             self.category = cid
-            update_results()
+            update_results(True)
 
         def on_search(e):
             self.query = e.control.value or ""
-            update_results()
+            update_results(False)
 
-        def on_sort(e):
-            self.sort = e.control.value or "popular"
-            update_results()
+        def open_sort(e):
+            def pick(k):
+                self.sort = k
+                self.page.close(sheet)
+                update_results(True)
 
-        build_chips()
-        sort_dd = ft.Dropdown(
-            value=self.sort,
-            width=190,
-            border_radius=12,
-            border_color=LINE,
-            text_size=13,
-            options=[
-                ft.dropdown.Option("popular", "Маъмул"),
-                ft.dropdown.Option("new", "Навтарин"),
-                ft.dropdown.Option("cheap", "Арзонтар"),
-                ft.dropdown.Option("expensive", "Қиматтар"),
-                ft.dropdown.Option("sale", "Тахфиф"),
-            ],
-            on_change=on_sort,
+            sheet = ft.BottomSheet(ft.Container(ft.Column(
+                [ft.Container(width=40, height=4, border_radius=2, bgcolor=C.BORDER),
+                 ft.Text("Тартиб додан", size=18, weight=ft.FontWeight.W_800, color=C.TEXT)]
+                + [ft.Container(ft.Row([
+                    ft.Icon(icon(ic), color=C.PRIMARY if self.sort == k else C.SUB),
+                    ft.Text(n, size=15, color=C.TEXT, weight=ft.FontWeight.W_700 if self.sort == k else None,
+                            expand=True),
+                    ft.Icon(IC.CHECK_ROUNDED, color=C.PRIMARY) if self.sort == k else ft.Container(),
+                ], spacing=14), padding=ft.padding.symmetric(horizontal=12, vertical=14), border_radius=14,
+                    bgcolor=C.PRIMARY_SOFT if self.sort == k else None, on_click=lambda ev, k=k: pick(k), ink=True)
+                   for k, n, ic in self.SORTS],
+                tight=True, spacing=6, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
+                padding=ft.padding.only(left=20, right=20, top=12, bottom=28), bgcolor=C.SURFACE),
+                bgcolor=C.SURFACE, show_drag_handle=False)
+            self.page.open(sheet)
+
+        paint()
+        search = ft.TextField(
+            value=self.query, hint_text="Ҷустуҷӯи либос, ранг, категория…", prefix_icon=IC.SEARCH_ROUNDED,
+            border_radius=18, border_color=C.BORDER, focused_border_color=C.PRIMARY, filled=True,
+            fill_color=C.SURFACE, content_padding=ft.padding.symmetric(horizontal=16, vertical=14), text_size=15,
+            color=C.TEXT, autofocus=self.focus_search, on_change=on_search, on_submit=on_search, expand=True,
         )
+        self.focus_search = False
+        sort_btn = ft.Container(
+            ft.Row([ft.Icon(IC.TUNE_ROUNDED, size=18, color=C.TEXT), sort_label], spacing=6, tight=True),
+            padding=ft.padding.symmetric(horizontal=14, vertical=10), border_radius=20, bgcolor=C.SURFACE,
+            on_click=open_sort, ink=True, shadow=shadow(0.3))
         return self.wrap(
-            title("Каталог", 26),
-            self.search_box(on_search, value=self.query, on_change=on_search),
+            self.top_bar("Каталог"),
+            ft.Row([search]),
             chips_row,
-            ft.Row([count, sort_dd], alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+            ft.Row([count, sort_btn], alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                    vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            grid_holder,
+            holder,
+            spacing=16,
         )
 
     # -------------------------------------------------------------- favorites
     def favorites(self):
         items = [BY_ID[i] for i in self.store.favorites if i in BY_ID]
         if not items:
-            body = self.empty(IC.FAVORITE_BORDER, "Рӯйхат холӣ аст",
-                              "Либосҳои писандидаро бо ♡ қайд кунед — онҳо дар ин ҷо меоянд.",
+            body = self.empty(IC.FAVORITE_BORDER_ROUNDED, "Ҳоло холӣ аст",
+                              "Либосҳои писандидаро бо ♡ қайд кунед — онҳо дар ин ҷо нигоҳ дошта мешаванд.",
                               "Ба каталог", lambda e: self.go("/catalog"))
         else:
             body = self.product_grid(items)
-        return self.wrap(title("Дӯстдоштаҳо", 26), body)
+        return self.wrap(self.top_bar("Дӯстдоштаҳо"), body)
 
     # ---------------------------------------------------------------- product
     def product_view(self, pid):
         p = BY_ID[pid]
-        sel = {"color": p["colors"][0], "size": None, "qty": 1}
-        if len(p["sizes"]) == 1:
-            sel["size"] = p["sizes"][0]
-        img_h = 420 if self.width >= 700 else 340
-        wide = self.width >= 900
+        sel = {"color": p["colors"][0], "size": p["sizes"][0] if len(p["sizes"]) == 1 else None, "qty": 1}
+        img_h = 460 if self.wide else min(420, max(320, self.width * 0.95))
 
-        image = ft.Container(
-            height=img_h, border_radius=24, bgcolor=SAND, clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
-            image=ft.DecorationImage(src=image_for(p, sel["color"]), fit=ft.ImageFit.COVER),
-        )
-        color_name = ft.Text(COLOR_INFO[sel["color"]][0], size=13, color=MUTED)
-        colors_row = ft.Row(spacing=10, wrap=True)
-        sizes_row = ft.Row(spacing=8, wrap=True)
-        qty_text = ft.Text("1", size=16, weight=ft.FontWeight.W_700, color=INK)
-        size_hint = ft.Text("Андозаро интихоб кунед", size=12, color=RED, visible=False)
+        def image(c):
+            return ft.Container(key=f"img-{c}", expand=True, bgcolor=C.SURFACE_2,
+                                image=ft.DecorationImage(src=image_for(p, c), fit=ft.ImageFit.COVER))
+
+        img_switch = ft.AnimatedSwitcher(image(sel["color"]), transition=ft.AnimatedSwitcherTransition.FADE,
+                                         duration=350, switch_in_curve=EASE, switch_out_curve=EASE)
+        color_name = ft.Text(COLOR_INFO[sel["color"]][0], size=13, color=C.SUB)
+        colors_row = ft.Row(spacing=12, wrap=True)
+        sizes_row = ft.Row(spacing=8, wrap=True, run_spacing=8)
+        qty_text = ft.Text("1", size=16, weight=ft.FontWeight.W_800, color=C.TEXT)
+        size_hint = ft.Text("Аввал андозаро интихоб кунед", size=12, color=C.DANGER, visible=False)
 
         def build_colors():
-            colors_row.controls = []
-            for c in p["colors"]:
-                active = c == sel["color"]
-                colors_row.controls.append(ft.Container(
-                    width=40, height=40, border_radius=20,
-                    border=ft.border.all(2.5, GREEN if active else LINE),
-                    padding=3,
-                    content=ft.Container(bgcolor=COLOR_INFO[c][1], border_radius=17,
-                                         border=ft.border.all(1, LINE)),
-                    on_click=lambda e, c=c: pick_color(c),
-                    tooltip=COLOR_INFO[c][0],
-                ))
+            colors_row.controls = [ft.Container(
+                ft.Container(bgcolor=COLOR_INFO[c][1], border_radius=16, border=ft.border.all(1, C.BORDER)),
+                width=42, height=42, border_radius=21, padding=4, animate=FAST,
+                border=ft.border.all(2.5, C.PRIMARY if c == sel["color"] else "#00000000"),
+                on_click=lambda e, c=c: pick_color(c), tooltip=COLOR_INFO[c][0],
+            ) for c in p["colors"]]
 
         def build_sizes():
-            sizes_row.controls = []
-            for s in p["sizes"]:
-                active = s == sel["size"]
-                sizes_row.controls.append(ft.Container(
-                    ft.Text(s, size=14, weight=ft.FontWeight.W_700, color=CREAM if active else INK),
-                    bgcolor=GREEN if active else CARD,
-                    border=ft.border.all(1, GREEN if active else LINE),
-                    border_radius=12, height=44,
-                    padding=ft.padding.symmetric(horizontal=16),
-                    alignment=ft.alignment.center,
-                    on_click=lambda e, s=s: pick_size(s), ink=True,
-                ))
+            sizes_row.controls = [ft.Container(
+                ft.Text(s, size=14, weight=ft.FontWeight.W_700, color=C.ON_PRIMARY if s == sel["size"] else C.TEXT),
+                bgcolor=C.PRIMARY if s == sel["size"] else C.SURFACE, height=46,
+                border=ft.border.all(1.2, C.PRIMARY if s == sel["size"] else C.BORDER), border_radius=14,
+                padding=ft.padding.symmetric(horizontal=18), alignment=ft.alignment.center, animate=FAST,
+                on_click=lambda e, s=s: pick_size(s), ink=True,
+            ) for s in p["sizes"]]
+
+        def upd():
+            try:
+                self.page.update()
+            except Exception:
+                pass
 
         def pick_color(c):
             sel["color"] = c
-            image.image = ft.DecorationImage(src=image_for(p, c), fit=ft.ImageFit.COVER)
+            img_switch.content = image(c)
             color_name.value = COLOR_INFO[c][0]
             build_colors()
-            self.page.update()
+            upd()
 
         def pick_size(s):
             sel["size"] = s
             size_hint.visible = False
             build_sizes()
-            self.page.update()
+            upd()
 
-        def change_qty(d):
-            sel["qty"] = max(1, min(20, sel["qty"] + d))
+        def change_qty(dlt):
+            sel["qty"] = max(1, min(20, sel["qty"] + dlt))
             qty_text.value = str(sel["qty"])
-            self.page.update()
+            upd()
 
         def ensure_size():
-            if not sel["size"]:
-                size_hint.visible = True
-                self.page.update()
-                self.toast("Аввал андозаро интихоб кунед", RED)
-                return False
-            return True
+            if sel["size"]:
+                return True
+            size_hint.visible = True
+            upd()
+            self.toast("Аввал андозаро интихоб кунед", C.DANGER)
+            return False
+
+        add_label = ft.Text("Ба сабад", color=C.ON_PRIMARY, size=15, weight=ft.FontWeight.W_800)
+        add_icon = ft.Icon(IC.SHOPPING_BAG_OUTLINED, color=C.ON_PRIMARY, size=20)
+        add_btn = ft.Container(ft.Row([add_icon, add_label], alignment=ft.MainAxisAlignment.CENTER, spacing=10),
+                               bgcolor=C.PRIMARY, height=56, border_radius=28, expand=True, animate=NORMAL, ink=True)
 
         def add(e):
             if not ensure_size():
                 return
             self.store.add_to_cart(p["id"], sel["color"], sel["size"], sel["qty"])
-            self.toast(f"{p['name']} ба сабад илова шуд ✓")
-            self.refresh()
+            self.dirty = True
+            self.update_nav(self.shell_tab or "/")
+            add_label.value, add_icon.name, add_btn.bgcolor = "Илова шуд", IC.CHECK_ROUNDED, C.SUCCESS
+            upd()
+            self.bump_badge()
+
+            async def restore():
+                await asyncio.sleep(1.4)
+                add_label.value, add_icon.name, add_btn.bgcolor = "Ба сабад", IC.SHOPPING_BAG_OUTLINED, C.PRIMARY
+                upd()
+
+            self.run_async(restore)
+
+        add_btn.on_click = add
 
         def buy_now(e):
             if not ensure_size():
                 return
             self.store.add_to_cart(p["id"], sel["color"], sel["size"], sel["qty"])
+            self.dirty = True
             self.go("/checkout")
 
-        def ask_whatsapp(e):
+        def ask(e):
             msg = (f"Салом! Ман ба {p['name']} ({COLOR_INFO[sel['color']][0]}"
                    f"{', ' + sel['size'] if sel['size'] else ''}) — {money(p['price'])} шавқ дорам.")
             self.open_url(f"https://wa.me/{config.WHATSAPP}?text={urllib.parse.quote(msg)}")
 
         build_colors()
         build_sizes()
-
-        cat_name = next((c["name"] for c in CATEGORIES if c["id"] == p["category"]), "")
+        cat = next((c["name"] for c in CATEGORIES if c["id"] == p["category"]), "")
         d = discount_percent(p)
+
+        gallery = ft.Container(
+            ft.Stack([
+                ft.Container(img_switch, left=0, right=0, top=0, bottom=0),
+                ft.Container(circle_button(IC.ARROW_BACK_ROUNDED, self.back, 44), left=16, top=12),
+                ft.Container(self.fav_button(p, 44), right=16, top=12),
+                ft.Container(badge(f"−{d}%", C.DANGER), left=16, bottom=16) if d else ft.Container(),
+            ]),
+            height=img_h, border_radius=ft.border_radius.only(bottom_left=34, bottom_right=34) if not self.wide else 30,
+            clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
+        )
+
+        stepper = ft.Container(ft.Row([
+            ft.IconButton(IC.REMOVE_ROUNDED, icon_size=18, icon_color=C.TEXT, on_click=lambda e: change_qty(-1)),
+            qty_text,
+            ft.IconButton(IC.ADD_ROUNDED, icon_size=18, icon_color=C.TEXT, on_click=lambda e: change_qty(1)),
+        ], tight=True, spacing=0), bgcolor=C.SURFACE_2, border_radius=28, height=56,
+            padding=ft.padding.symmetric(horizontal=4))
+
         info = ft.Column([
-            ft.Row([text(cat_name.upper(), 12, ft.FontWeight.W_700, GOLD),
-                    self.badge(f"−{d}%", RED) if d else ft.Container()],
-                   alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
-            ft.Row([ft.Text(p["name"], size=24, weight=ft.FontWeight.W_900, color=INK, expand=True),
-                    self.fav_button(p, 24, bg=False)]),
-            ft.Row([ft.Icon(IC.STAR_ROUNDED, color=GOLD, size=18),
-                    ft.Text(f"{p['rating']}", weight=ft.FontWeight.W_700, color=INK),
-                    ft.Text(f"({p['reviews']} баҳо)", color=MUTED, size=13)], spacing=4),
-            self.price_row(p, 24),
-            ft.Divider(color=LINE),
-            ft.Row([text("Ранг:", 14, ft.FontWeight.W_700), color_name], spacing=6),
-            colors_row,
-            ft.Row([text("Андоза:", 14, ft.FontWeight.W_700),
-                    ft.TextButton("Ҷадвали андозаҳо", icon=IC.STRAIGHTEN,
-                                  on_click=lambda e: self.size_guide(p), style=ft.ButtonStyle(color=GREEN))],
-                   alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
-            sizes_row,
-            size_hint,
-            ft.Row([
-                text("Миқдор:", 14, ft.FontWeight.W_700),
-                ft.Container(ft.Row([
-                    ft.IconButton(IC.REMOVE, icon_size=18, on_click=lambda e: change_qty(-1)),
-                    qty_text,
-                    ft.IconButton(IC.ADD, icon_size=18, on_click=lambda e: change_qty(1)),
-                ], tight=True), bgcolor=CARD, border_radius=14, border=ft.border.all(1, LINE)),
-            ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
-            ft.Divider(color=LINE),
-            text("Тавсиф", 15, ft.FontWeight.W_800),
-            ft.Text(p["desc"], size=14, color=MUTED),
-            card(ft.Column([
-                self._perk(IC.LOCAL_SHIPPING_OUTLINED, f"Расонидан дар Душанбе — {money(config.DELIVERY_DUSHANBE)}, "
-                                                              f"аз {money(config.FREE_DELIVERY_FROM)} ройгон"),
+            self.enter(ft.Column([
+                label(cat),
+                ft.Text(p["name"], size=26, weight=ft.FontWeight.W_900, color=C.TEXT),
+                self.price_row(p, 22),
+            ], spacing=6), 0),
+            self.enter(ft.Column([
+                ft.Row([text("Ранг", 15, ft.FontWeight.W_800), color_name], spacing=8),
+                colors_row,
+            ], spacing=10), 1),
+            self.enter(ft.Column([
+                ft.Row([text("Андоза", 15, ft.FontWeight.W_800),
+                        ft.Container(ft.Row([ft.Icon(IC.STRAIGHTEN_ROUNDED, size=16, color=C.PRIMARY),
+                                             ft.Text("Ҷадвали андозаҳо", size=13, color=C.PRIMARY,
+                                                     weight=ft.FontWeight.W_700)], spacing=4, tight=True),
+                                     on_click=lambda e: self.size_guide(p), padding=6, border_radius=10, ink=True)],
+                       alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+                sizes_row, size_hint,
+            ], spacing=10), 2),
+            self.enter(ft.Column([
+                text("Тавсиф", 15, ft.FontWeight.W_800),
+                ft.Text(p.get("desc") or "—", size=14, color=C.SUB),
+            ], spacing=6), 3),
+            self.enter(card(ft.Column([
+                self._perk(IC.LOCAL_SHIPPING_OUTLINED,
+                           f"Расонидан дар Душанбе — {money(config.DELIVERY_DUSHANBE)}"
+                           + (f", аз {money(config.FREE_DELIVERY_FROM)} ройгон" if config.FREE_DELIVERY_FROM else "")),
                 self._perk(IC.CACHED_ROUNDED, "Иваз ё баргардонидан дар давоми 14 рӯз"),
                 self._perk(IC.VERIFIED_OUTLINED, "Пардохт ҳангоми гирифтан — бе пешпардохт"),
-            ], spacing=12), padding=14),
-            ghost_button("Пурсидан дар WhatsApp", ask_whatsapp, IC.CHAT_OUTLINED),
-        ], spacing=14)
+            ], spacing=12), padding=16), 4),
+            ghost_button("Ҳозир харидан", buy_now, IC.BOLT_ROUNDED),
+        ] + ([soft_button("Пурсидан дар WhatsApp", ask, IC.CHAT_OUTLINED)] if filled(config.WHATSAPP) else []),
+            spacing=22)
 
-        if wide:
-            content = ft.Row([
-                ft.Container(image, expand=1),
-                ft.Container(info, expand=1),
-            ], spacing=28, vertical_alignment=ft.CrossAxisAlignment.START)
-        else:
-            content = ft.Column([image, info], spacing=18)
-
-        bottom = ft.Row([
-            ft.Container(ghost_button("Ҳозир харидан", buy_now), expand=1),
-            ft.Container(primary_button("Ба сабад", add, IC.SHOPPING_BAG_OUTLINED), expand=1),
-        ], spacing=12)
-
+        side = max(18, (self.width - MAX_WIDTH) / 2)
         related = [x for x in PRODUCTS if x["category"] == p["category"] and x["id"] != p["id"]][:4]
-        extra = []
-        if related:
-            extra = [self.section("Шояд писанд ояд"), self.product_grid(related)]
-        return self.sub_view(f"/product/{pid}", p["name"], self.wrap(content, *extra, top=4), bottom)
+        extra = [self.section("Шояд писанд ояд"), self.product_grid(related, animate=False)] if related else []
+        if self.wide:
+            main = ft.Container(ft.Column([
+                ft.Row([ft.Container(gallery, expand=1), ft.Container(info, expand=1)], spacing=36,
+                       vertical_alignment=ft.CrossAxisAlignment.START),
+                *extra], spacing=24), padding=ft.padding.only(left=side, right=side, top=16, bottom=40))
+        else:
+            main = ft.Column([gallery, ft.Container(ft.Column([info, *extra], spacing=24),
+                                                    padding=ft.padding.only(left=18, right=18, top=20, bottom=40))],
+                             spacing=0)
 
-    def _perk(self, ic, label):
-        return ft.Row([ft.Icon(ic, color=GREEN, size=20), ft.Text(label, size=13, color=INK, expand=True)], spacing=10)
+        bottom = ft.Container(
+            ft.Row([stepper, add_btn], spacing=12),
+            bgcolor=C.SURFACE, padding=ft.padding.only(left=18 + (side - 18 if self.wide else 0),
+                                                       right=18 + (side - 18 if self.wide else 0), top=14, bottom=16),
+            shadow=[ft.BoxShadow(blur_radius=20, color=C.SHADOW, offset=ft.Offset(0, -4))],
+            border_radius=ft.border_radius.only(top_left=26, top_right=26),
+        )
+        return ft.View(
+            route=f"/product/{pid}", bgcolor=C.BG, padding=0,
+            controls=[ft.SafeArea(ft.Column([
+                ft.Column([main], scroll=ft.ScrollMode.AUTO, expand=True),
+                bottom,
+            ], spacing=0, expand=True), expand=True)],
+        )
+
+    def _perk(self, ic, txt):
+        return ft.Row([ft.Icon(ic, color=C.PRIMARY, size=20), ft.Text(txt, size=13, color=C.TEXT, expand=True)],
+                      spacing=12)
 
     def size_guide(self, p):
         if p["category"] == "pants":
-            head = ["Андоза", "Камар (см)"]
-            rows = SIZE_GUIDE_PANTS
+            head, rows = ["Андоза", "Камар (см)"], SIZE_GUIDE_PANTS
         elif p["category"] == "accessories":
-            head = ["Андоза", "Давраи сар"]
-            rows = [("One size", "54–60 см")]
+            head, rows = ["Андоза", "Давраи сар"], [("One size", "54–60 см")]
         else:
-            head = ["Андоза", "Сина (см)", "RU"]
-            rows = SIZE_GUIDE_TOPS
+            head, rows = ["Андоза", "Сина (см)", "RU"], SIZE_GUIDE_TOPS
 
         def cell(v, bold=False):
-            return ft.Container(ft.Text(v, weight=ft.FontWeight.W_700 if bold else None, color=INK, size=14),
-                                expand=1, padding=8)
+            return ft.Container(ft.Text(v, weight=ft.FontWeight.W_700 if bold else None, color=C.TEXT, size=14),
+                                expand=1, padding=10)
 
-        table = ft.Column(
-            [ft.Container(ft.Row([cell(h, True) for h in head]), bgcolor=SAND, border_radius=8)]
-            + [ft.Row([cell(v) for v in r]) for r in rows],
-            spacing=2, tight=True,
-        )
-        dlg = ft.AlertDialog(
-            title=ft.Text("Ҷадвали андозаҳо", weight=ft.FontWeight.W_800),
-            content=ft.Container(table, width=340),
-            actions=[ft.TextButton("Фаҳмо", on_click=lambda e: self.page.close(dlg))],
-            bgcolor=CREAM,
-        )
+        table = ft.Column([ft.Container(ft.Row([cell(h, True) for h in head]), bgcolor=C.SURFACE_2, border_radius=12)]
+                          + [ft.Row([cell(v) for v in r]) for r in rows], spacing=2, tight=True)
+        dlg = ft.AlertDialog(title=ft.Text("Ҷадвали андозаҳо", weight=ft.FontWeight.W_800, color=C.TEXT),
+                             content=ft.Container(table, width=340),
+                             actions=[ft.TextButton("Фаҳмо", on_click=lambda e: self.page.close(dlg))],
+                             bgcolor=C.SURFACE)
         self.page.open(dlg)
 
     # ------------------------------------------------------------------- cart
     def cart(self):
         st = self.store
         if not st.cart:
-            return self.wrap(title("Сабад", 26), self.empty(
-                IC.SHOPPING_BAG_OUTLINED, "Сабад холӣ аст",
-                "Ба каталог гузаред ва либоси дилхоҳро интихоб кунед.",
+            return self.wrap(self.top_bar("Сабад"), self.empty(
+                IC.SHOPPING_BAG_OUTLINED, "Сабад холӣ аст", "Ба каталог гузаред ва либоси дилхоҳро интихоб кунед.",
                 "Ба каталог", lambda e: self.go("/catalog")))
 
-        def qty(i, d):
-            if i >= len(st.cart):  # тугмаи кӯҳна (дукарата пахш)
-                return
-            st.set_qty(i, st.cart[i]["qty"] + d)
-            self.refresh()
+        items_col = ft.Column(spacing=12)
+        subtotal_t, discount_t, delivery_t, total_t = (ft.Text("", size=14, color=C.TEXT, weight=ft.FontWeight.W_600)
+                                                        for _ in range(4))
+        total_t.size, total_t.weight = 22, ft.FontWeight.W_900
+        discount_row = ft.Row([ft.Text("Тахфиф", color=C.SUB, size=14), discount_t],
+                              alignment=ft.MainAxisAlignment.SPACE_BETWEEN)
+        free_hint = ft.Text("", size=12, color=C.ACCENT)
+        count_t = ft.Text("", color=C.SUB, size=14)
 
-        def remove(i):
-            if i >= len(st.cart):
-                return
-            st.remove(i)
-            self.toast("Аз сабад хориҷ шуд")
-            self.refresh()
+        def upd_summary():
+            delivery = st.delivery_fee("Душанбе")
+            subtotal_t.value = money(st.subtotal)
+            discount_t.value = "−" + money(st.discount)
+            discount_t.color = C.DANGER
+            discount_row.visible = st.discount > 0
+            delivery_t.value = "Ройгон" if delivery == 0 else money(delivery)
+            total_t.value = money(st.total("Душанбе"))
+            left = config.FREE_DELIVERY_FROM - (st.subtotal - st.discount)
+            free_hint.visible = delivery > 0 and config.FREE_DELIVERY_FROM > 0 and left > 0
+            free_hint.value = f"Боз {money(left)} — ва расонидан дар Душанбе ройгон мешавад"
+            count_t.value = f"{st.cart_count} дона"
+            self.update_nav("/cart")
 
-        rows = []
-        for i, it in enumerate(st.cart):
-            p = BY_ID[it["pid"]]
-            rows.append(card(ft.Row([
-                ft.Container(width=92, height=92, border_radius=14, bgcolor=SAND,
-                             image=ft.DecorationImage(src=image_for(p, it["color"]), fit=ft.ImageFit.COVER),
-                             on_click=lambda e, pid=p["id"]: self.go(f"/product/{pid}")),
-                ft.Column([
-                    ft.Row([ft.Text(p["name"], size=15, weight=ft.FontWeight.W_700, color=INK, expand=True,
-                                    max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-                            ft.IconButton(IC.DELETE_OUTLINE, icon_color=MUTED, icon_size=20,
-                                          tooltip="Нест кардан", on_click=lambda e, i=i: remove(i))]),
-                    ft.Text(f"{COLOR_INFO[it['color']][0]} · Андоза {it['size']}", size=12, color=MUTED),
-                    ft.Row([
-                        ft.Text(money(p["price"] * it["qty"]), size=16, weight=ft.FontWeight.W_800, color=GREEN),
-                        ft.Container(ft.Row([
-                            ft.IconButton(IC.REMOVE, icon_size=16, on_click=lambda e, i=i: qty(i, -1)),
-                            ft.Text(str(it["qty"]), weight=ft.FontWeight.W_700, color=INK),
-                            ft.IconButton(IC.ADD, icon_size=16, on_click=lambda e, i=i: qty(i, 1)),
-                        ], tight=True, spacing=0), border=ft.border.all(1, LINE), border_radius=12, height=40),
-                    ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
-                ], spacing=4, expand=True),
-            ], spacing=12, vertical_alignment=ft.CrossAxisAlignment.START), padding=12))
-
-        promo_field = ft.TextField(
-            value=st.promo, hint_text="Рамзи тахфиф", border_radius=12, border_color=LINE,
-            filled=True, fill_color=CARD, dense=True, expand=True, capitalization=ft.TextCapitalization.CHARACTERS,
-            prefix_icon=IC.LOCAL_OFFER_OUTLINED,
-        )
-
-        def apply(e):
-            if st.apply_promo(promo_field.value):
-                self.toast(f"Рамз қабул шуд: −{config.PROMO_CODES[st.promo]}%")
-                self.refresh()
-            else:
-                promo_field.error_text = "Рамз нодуруст аст"
+        def upd():
+            try:
                 self.page.update()
+            except Exception:
+                pass
 
-        promo_field.on_submit = apply
+        def make_row(item):
+            p = BY_ID[item["pid"]]
+            qty_t = ft.Text(str(item["qty"]), weight=ft.FontWeight.W_800, color=C.TEXT, size=15)
+            line_t = ft.Text(money(p["price"] * item["qty"]), size=16, weight=ft.FontWeight.W_800, color=C.TEXT)
 
-        delivery = st.delivery_fee("Душанбе")
+            def set_qty(dlt):
+                if item not in st.cart:
+                    return
+                q = item["qty"] + dlt
+                if q <= 0:
+                    remove()
+                    return
+                st.set_qty(st.cart.index(item), q)
+                qty_t.value = str(item["qty"])
+                line_t.value = money(p["price"] * item["qty"])
+                upd_summary()
+                upd()
+
+            def remove(e=None):
+                if item in st.cart:
+                    st.remove(st.cart.index(item))
+                if row in items_col.controls:
+                    items_col.controls.remove(row)
+                self.dirty = True
+                upd_summary()
+                upd()
+                self.toast("Аз сабад хориҷ шуд")
+                if not st.cart:
+                    self.refresh()
+
+            content = card(ft.Row([
+                ft.Container(width=96, height=110, border_radius=18, bgcolor=C.SURFACE_2,
+                             image=ft.DecorationImage(src=image_for(p, item["color"]), fit=ft.ImageFit.COVER),
+                             on_click=lambda e: self.go(f"/product/{p['id']}")),
+                ft.Column([
+                    ft.Row([ft.Text(p["name"], size=15, weight=ft.FontWeight.W_800, color=C.TEXT, expand=True,
+                                    max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                            ft.Container(ft.Icon(IC.CLOSE_ROUNDED, size=18, color=C.SUB), on_click=remove,
+                                         padding=4, border_radius=12, tooltip="Нест кардан")]),
+                    ft.Row([ft.Container(width=12, height=12, border_radius=6, bgcolor=COLOR_INFO[item["color"]][1],
+                                         border=ft.border.all(1, C.BORDER)),
+                            ft.Text(f"{COLOR_INFO[item['color']][0]} · {item['size']}", size=12, color=C.SUB)],
+                           spacing=6),
+                    ft.Row([line_t, ft.Container(ft.Row([
+                        ft.IconButton(IC.REMOVE_ROUNDED, icon_size=16, icon_color=C.TEXT, on_click=lambda e: set_qty(-1)),
+                        qty_t,
+                        ft.IconButton(IC.ADD_ROUNDED, icon_size=16, icon_color=C.TEXT, on_click=lambda e: set_qty(1)),
+                    ], tight=True, spacing=0), bgcolor=C.SURFACE_2, border_radius=22, height=40)],
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+                ], spacing=6, expand=True),
+            ], spacing=14, vertical_alignment=ft.CrossAxisAlignment.START), padding=12)
+
+            row = ft.Dismissible(
+                content=content, dismiss_direction=ft.DismissDirection.END_TO_START,
+                background=ft.Container(), on_dismiss=remove,
+                secondary_background=ft.Container(
+                    ft.Row([ft.Icon(IC.DELETE_OUTLINE_ROUNDED, color="#FFFFFF"),
+                            ft.Text("Нест кардан", color="#FFFFFF", weight=ft.FontWeight.W_700)],
+                           alignment=ft.MainAxisAlignment.END, spacing=8),
+                    bgcolor=C.DANGER, border_radius=22, padding=ft.padding.only(right=24)),
+            )
+            return row
+
+        for i, it in enumerate(list(st.cart)):
+            items_col.controls.append(self.enter(make_row(it), i))
+
+        promo_block = ft.Container()
+        if config.PROMO_CODES:
+            promo_field = ft.TextField(
+                value=st.promo, hint_text="Рамзи тахфиф", border_radius=26, border_color=C.BORDER, filled=True,
+                fill_color=C.SURFACE, dense=True, expand=True, color=C.TEXT,
+                capitalization=ft.TextCapitalization.CHARACTERS, prefix_icon=IC.LOCAL_OFFER_OUTLINED)
+
+            def apply(e):
+                if st.apply_promo(promo_field.value):
+                    promo_field.error_text = None
+                    upd_summary()
+                    upd()
+                    self.toast(f"Рамз қабул шуд: −{config.PROMO_CODES[st.promo]}%")
+                else:
+                    promo_field.error_text = "Рамз нодуруст аст"
+                    upd()
+
+            promo_field.on_submit = apply
+            promo_block = ft.Row([promo_field, ft.Container(primary_button("Татбиқ", apply, height=48))], spacing=10)
+
+        upd_summary()
         summary = card(ft.Column([
-            self._sum_row("Маҳсулот", money(st.subtotal)),
-            self._sum_row(f"Тахфиф ({st.promo})", "−" + money(st.discount), RED) if st.discount else ft.Container(),
-            self._sum_row("Расонидан (Душанбе)", "Ройгон" if delivery == 0 else money(delivery)),
-            ft.Text(f"Боз {money(config.FREE_DELIVERY_FROM - (st.subtotal - st.discount))} — ва расонидан ройгон!",
-                    size=12, color=GOLD, visible=delivery > 0),
-            ft.Divider(color=LINE),
-            self._sum_row("Ҳамагӣ", money(st.total("Душанбе")), GREEN, big=True),
-        ], spacing=10))
-
-        return self.wrap(
-            ft.Row([title("Сабад", 26), ft.Text(f"{st.cart_count} дона", color=MUTED)],
+            ft.Row([ft.Text("Маҳсулот", color=C.SUB, size=14), subtotal_t], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+            discount_row,
+            ft.Row([ft.Text("Расонидан (Душанбе)", color=C.SUB, size=14), delivery_t],
                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
-            *rows,
-            ft.Row([promo_field, ft.Container(primary_button("Татбиқ", apply, height=48), width=110)], spacing=10),
-            summary,
+            free_hint,
+            ft.Divider(color=C.BORDER),
+            ft.Row([ft.Text("Ҳамагӣ", size=16, weight=ft.FontWeight.W_800, color=C.TEXT), total_t],
+                   alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+        ], spacing=10), padding=18)
+        return self.wrap(
+            ft.Row([title("Сабад", 28), count_t], alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                   vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            ft.Text("Барои нест кардан маҳсулотро ба чап кашед", size=12, color=C.SUB),
+            items_col, promo_block, self.enter(summary, 3),
             primary_button("Расмиятдарории фармоиш", lambda e: self.go("/checkout"), IC.ARROW_FORWARD_ROUNDED),
-            spacing=12,
+            spacing=14,
         )
-
-    def _sum_row(self, label, value, color=INK, big=False):
-        return ft.Row([
-            ft.Text(label, size=16 if big else 14, color=INK if big else MUTED,
-                    weight=ft.FontWeight.W_800 if big else None),
-            ft.Text(value, size=20 if big else 14, color=color, weight=ft.FontWeight.W_800 if big else ft.FontWeight.W_600),
-        ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN)
 
     # --------------------------------------------------------------- checkout
     def checkout_view(self):
@@ -901,43 +1261,55 @@ class ShumanApp:
                     self.page.update()
             return h
 
-        name = field("Ному насаб", f["name"], setter("name"), IC.PERSON_OUTLINE)
-        phone = field("Рақами телефон", f["phone"], setter("phone"), IC.PHONE_OUTLINED,
-                      ft.KeyboardType.PHONE, hint="+992 90 123 45 67")
+        name = field("Ному насаб", f["name"], setter("name"), IC.PERSON_OUTLINE_ROUNDED)
+        phone = field("Рақами телефон", f["phone"], setter("phone"), IC.PHONE_OUTLINED, ft.KeyboardType.PHONE,
+                      hint="+992 90 123 45 67")
         address = field("Суроға (кӯча, хона, ҳуҷра)", f["address"], setter("address"), IC.HOME_OUTLINED)
-        comment = field("Шарҳ (ихтиёрӣ)", f["comment"], setter("comment"), IC.NOTES, multiline=True,
+        comment = field("Шарҳ (ихтиёрӣ)", f["comment"], setter("comment"), IC.NOTES_ROUNDED, multiline=True,
                         hint="Масалан: пас аз соати 18:00 занг занед")
-
-        total_text = ft.Text(money(st.total(f["city"])), size=20, weight=ft.FontWeight.W_900, color=GREEN)
-        delivery_text = ft.Text("", size=14, color=INK, weight=ft.FontWeight.W_600)
+        total_t = ft.Text("", size=22, weight=ft.FontWeight.W_900, color=C.TEXT)
+        delivery_t = ft.Text("", size=14, color=C.TEXT, weight=ft.FontWeight.W_600)
 
         def upd_totals():
             fee = st.delivery_fee(f["city"])
-            delivery_text.value = "Ройгон" if fee == 0 else money(fee)
-            total_text.value = money(st.total(f["city"]))
+            delivery_t.value = "Ройгон" if fee == 0 else money(fee)
+            total_t.value = money(st.total(f["city"]))
 
         def on_city(e):
             f["city"] = e.control.value or "Душанбе"
             upd_totals()
             self.page.update()
 
+        if f["city"] not in config.CITIES:
+            f["city"] = "Душанбе"
         upd_totals()
-        city = ft.Dropdown(
-            label="Шаҳр", value=f["city"] if f["city"] in config.CITIES else "Душанбе",
-            options=[ft.dropdown.Option(c, c) for c in config.CITIES],
-            border_radius=14, border_color=LINE, expand=True,
-            on_change=on_city,
-        )
-        f["city"] = city.value
+        city = ft.Dropdown(label="Шаҳр", value=f["city"], options=[ft.dropdown.Option(c, c) for c in config.CITIES],
+                           border_radius=16, border_color=C.BORDER, expand=True, on_change=on_city, text_size=15)
 
-        def on_pay(e):
-            f["payment"] = e.control.value or "cash"
+        pay_row = ft.Column(spacing=10)
+        pay_icons = {"cash": IC.PAYMENTS_OUTLINED, "card": IC.CREDIT_CARD_ROUNDED,
+                     "wallet": IC.ACCOUNT_BALANCE_WALLET_OUTLINED}
 
-        payment = ft.RadioGroup(
-            value=f["payment"], on_change=on_pay,
-            content=ft.Column([ft.Radio(value=k, label=v, active_color=GREEN) for k, v in config.PAYMENT_METHODS],
-                              spacing=0),
-        )
+        def paint_pay():
+            pay_row.controls = [ft.Container(
+                ft.Row([
+                    ft.Container(ft.Icon(pay_icons.get(k, IC.PAYMENTS_OUTLINED), color=C.PRIMARY, size=22), width=44,
+                                 height=44, border_radius=14, bgcolor=C.PRIMARY_SOFT, alignment=ft.alignment.center),
+                    ft.Text(v, size=14, weight=ft.FontWeight.W_700, color=C.TEXT, expand=True),
+                    ft.Icon(IC.RADIO_BUTTON_CHECKED_ROUNDED if f["payment"] == k else IC.RADIO_BUTTON_UNCHECKED_ROUNDED,
+                            color=C.PRIMARY if f["payment"] == k else C.SUB),
+                ], spacing=12),
+                padding=12, border_radius=18, bgcolor=C.SURFACE, animate=FAST,
+                border=ft.border.all(1.6, C.PRIMARY if f["payment"] == k else C.BORDER),
+                on_click=lambda e, k=k: choose(k), ink=True,
+            ) for k, v in config.PAYMENT_METHODS]
+
+        def choose(k):
+            f["payment"] = k
+            paint_pay()
+            self.page.update()
+
+        paint_pay()
 
         def submit(e):
             ok = True
@@ -953,40 +1325,54 @@ class ShumanApp:
                 ok = False
             if not ok:
                 self.page.update()
-                self.toast("Майдонҳои сурхро пур кунед", RED)
+                self.toast("Майдонҳои сурхро пур кунед", C.DANGER)
                 return
-            label = dict(config.PAYMENT_METHODS).get(f["payment"], "")
+            label_ = dict(config.PAYMENT_METHODS).get(f["payment"], "")
             order = st.place_order({
                 "name": f["name"].strip(), "phone": f["phone"].strip(), "city": f["city"],
                 "address": f["address"].strip(), "comment": f["comment"].strip(),
-                "payment": f["payment"], "payment_label": label,
+                "payment": f["payment"], "payment_label": label_,
             })
             f["comment"] = ""
+            self.dirty = True
+            if self.cloud.enabled:
+                try:
+                    self.cloud.submit_order(order)
+                except Exception:  # фармоиш дар дастгоҳ мемонад ва баъд фиристода мешавад
+                    pass
             self.go(f"/success/{order['number']}")
-            self.bg(lambda: self.cloud.submit_order(order))
 
-        items_preview = ft.Row([
-            ft.Container(width=56, height=56, border_radius=12, bgcolor=SAND,
-                         image=ft.DecorationImage(src=image_for(BY_ID[i["pid"]], i["color"]), fit=ft.ImageFit.COVER))
-            for i in st.cart[:6]
-        ], spacing=8, scroll=ft.ScrollMode.HIDDEN)
+        def section(ic, head, *controls):
+            return card(ft.Column([
+                ft.Row([ft.Icon(ic, color=C.PRIMARY, size=20), text(head, 16, ft.FontWeight.W_800)], spacing=10),
+                *controls,
+            ], spacing=12), padding=16)
 
+        thumbs = ft.Row([ft.Container(width=56, height=64, border_radius=14, bgcolor=C.SURFACE_2,
+                                      image=ft.DecorationImage(src=image_for(BY_ID[i["pid"]], i["color"]),
+                                                               fit=ft.ImageFit.COVER))
+                         for i in st.cart[:8]], spacing=8, scroll=ft.ScrollMode.HIDDEN)
         body = self.wrap(
-            card(ft.Column([text("Маҳсулот", 15, ft.FontWeight.W_800), items_preview,
-                            self._sum_row("Нархи маҳсулот", money(st.subtotal)),
-                            self._sum_row("Тахфиф", "−" + money(st.discount), RED) if st.discount else ft.Container(),
-                            ft.Row([ft.Text("Расонидан", color=MUTED, size=14), delivery_text],
-                                   alignment=ft.MainAxisAlignment.SPACE_BETWEEN)], spacing=10)),
-            text("Маълумоти гиранда", 16, ft.FontWeight.W_800),
-            name, phone, ft.Row([city]), address, comment,
-            text("Тарзи пардохт", 16, ft.FontWeight.W_800),
-            card(payment, padding=6),
-            ft.Text("Пас аз фармоиш менеҷери мо барои тасдиқ занг мезанад.", size=12, color=MUTED),
+            self.enter(section(IC.SHOPPING_BAG_OUTLINED, f"Фармоиш · {st.cart_count} дона", thumbs,
+                               ft.Row([ft.Text("Маҳсулот", color=C.SUB, size=14),
+                                       ft.Text(money(st.subtotal), color=C.TEXT, size=14, weight=ft.FontWeight.W_600)],
+                                      alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+                               ft.Row([ft.Text("Тахфиф", color=C.SUB, size=14),
+                                       ft.Text("−" + money(st.discount), color=C.DANGER, size=14)],
+                                      alignment=ft.MainAxisAlignment.SPACE_BETWEEN, visible=st.discount > 0),
+                               ft.Row([ft.Text("Расонидан", color=C.SUB, size=14), delivery_t],
+                                      alignment=ft.MainAxisAlignment.SPACE_BETWEEN)), 0),
+            self.enter(section(IC.PERSON_OUTLINE_ROUNDED, "Гиранда", name, phone), 1),
+            self.enter(section(IC.LOCATION_ON_OUTLINED, "Расонидан", ft.Row([city]), address, comment), 2),
+            self.enter(section(IC.PAYMENTS_OUTLINED, "Тарзи пардохт", pay_row), 3),
+            ft.Row([ft.Icon(IC.VERIFIED_USER_OUTLINED, size=16, color=C.SUB),
+                    ft.Text("Пас аз фармоиш менеҷери мо барои тасдиқ занг мезанад.", size=12, color=C.SUB,
+                            expand=True)], spacing=8),
             self.login_hint("/checkout"),
-            spacing=12, top=4,
+            spacing=14, top=4,
         )
         bottom = ft.Row([
-            ft.Column([ft.Text("Ҳамагӣ", size=12, color=MUTED), total_text], spacing=0, tight=True),
+            ft.Column([ft.Text("Ҳамагӣ", size=12, color=C.SUB), total_t], spacing=0, tight=True),
             ft.Container(primary_button("Тасдиқи фармоиш", submit, IC.CHECK_ROUNDED), expand=True),
         ], spacing=16)
         return self.sub_view("/checkout", "Расмиятдарорӣ", body, bottom)
@@ -995,10 +1381,10 @@ class ShumanApp:
         if not self.cloud.enabled or self.cloud.logged_in:
             return ft.Container()
         return card(ft.Row([
-            ft.Icon(IC.ACCOUNT_CIRCLE_OUTLINED, color=GREEN, size=28),
-            ft.Text("Ворид шавед, то фармоишҳо дар ҳамаи дастгоҳҳо нигоҳ дошта шаванд.", size=13, color=INK,
+            ft.Icon(IC.ACCOUNT_CIRCLE_OUTLINED, color=C.PRIMARY, size=28),
+            ft.Text("Ворид шавед, то фармоишҳо дар ҳамаи дастгоҳҳо нигоҳ дошта шаванд.", size=13, color=C.TEXT,
                     expand=True),
-            ft.TextButton("Ворид", on_click=lambda e: self.require_login(after), style=ft.ButtonStyle(color=GREEN)),
+            ft.TextButton("Ворид", on_click=lambda e: self.require_login(after), style=ft.ButtonStyle(color=C.PRIMARY)),
         ], spacing=10), padding=12)
 
     # ------------------------------------------------------------------ login
@@ -1010,7 +1396,7 @@ class ShumanApp:
         if not self.cloud.enabled:
             return self.sub_view("/login", "Ворид шудан", self.wrap(self.empty(
                 IC.CLOUD_OFF_OUTLINED, "Сервер ҳоло пайваст нест",
-                "Воридшавӣ пас аз пайваст кардани Supabase кор мекунад (SUPABASE.md).")))
+                "Воридшавӣ пас аз пайваст кардани сервер кор мекунад.")))
         f = self.login_form
         signup = self.login_mode == "signup"
 
@@ -1022,19 +1408,20 @@ class ShumanApp:
                     self.page.update()
             return h
 
-        name = field("Ному насаб", f["name"], setter("name"), IC.PERSON_OUTLINE)
-        email = field("Почта (email)", f["email"], setter("email"), IC.MAIL_OUTLINE, ft.KeyboardType.EMAIL)
-        pw = field("Парол", f["password"], setter("password"), IC.LOCK_OUTLINE)
+        name = field("Ному насаб", f["name"], setter("name"), IC.PERSON_OUTLINE_ROUNDED)
+        email = field("Почта (email)", f["email"], setter("email"), IC.MAIL_OUTLINE_ROUNDED, ft.KeyboardType.EMAIL)
+        pw = field("Парол", f["password"], setter("password"), IC.LOCK_OUTLINE_ROUNDED)
         pw.password = True
         pw.can_reveal_password = True
-        msg = ft.Text("", color=RED, size=13, visible=False)
+        msg = ft.Text("", color=C.DANGER, size=13, visible=False)
 
-        def show(m, color=RED):
-            msg.value, msg.color, msg.visible = m, color, True
+        def show(m, color=None):
+            msg.value, msg.color, msg.visible = m, color or C.DANGER, True
             self.page.update()
 
         def done():
             self.login_form = {"email": "", "password": "", "name": ""}
+            self.dirty = True
             self.toast(f"Хуш омадед, {self.cloud.user_label}!")
             self.bg(self.cloud.push_pending)
             self.go(self.after_login or "/profile")
@@ -1052,8 +1439,7 @@ class ShumanApp:
             try:
                 if signup:
                     if not self.cloud.signup(em, pwd, f["name"]):
-                        show("Ба почтаи шумо мактуб фиристода шуд — онро тасдиқ кунед ва баъд ворид шавед.",
-                             GREEN)
+                        show("Ба почтаи шумо мактуб фиристода шуд — онро тасдиқ кунед ва баъд ворид шавед.", C.SUCCESS)
                         self.login_mode = "login"
                         return
                 else:
@@ -1064,6 +1450,8 @@ class ShumanApp:
                     m = "Почта ё парол нодуруст аст (ё почта ҳоло тасдиқ нашудааст)"
                 elif "already" in m.lower() or "registered" in m.lower():
                     m = "Ин почта аллакай сабт шудааст — «Ворид шудан»-ро интихоб кунед"
+                elif ex.status == 0:
+                    m = "Интернет нест — пайвастро санҷед"
                 show(m)
                 return
             done()
@@ -1078,7 +1466,7 @@ class ShumanApp:
                 return
             try:
                 self.cloud.recover(em)
-                show("Пайванди иваз кардани парол ба почта фиристода шуд.", GREEN)
+                show("Пайванди иваз кардани парол ба почта фиристода шуд.", C.SUCCESS)
             except remote.ApiError as ex:
                 show(ex.message)
 
@@ -1094,65 +1482,61 @@ class ShumanApp:
                 self._oauth_cancel = True
                 self.page.close(dlg)
 
-            def again(ev):
-                self.open_url(url)
-
             dlg = ft.AlertDialog(
-                modal=True,
-                title=ft.Text("Ворид шудан бо Google", weight=ft.FontWeight.W_800),
-                content=ft.Container(ft.Column([
-                    ft.Row([ft.ProgressRing(width=22, height=22, stroke_width=3, color=GREEN),
-                            ft.Text("Дар браузер ҳисоби Google-ро интихоб кунед, баъд ба ин ҷо баргардед.",
-                                    size=14, expand=True)], spacing=14),
-                ], tight=True), width=360),
-                actions=[ft.TextButton("Браузерро аз нав кушодан", on_click=again),
+                modal=True, bgcolor=C.SURFACE,
+                title=ft.Text("Ворид шудан бо Google", weight=ft.FontWeight.W_800, color=C.TEXT),
+                content=ft.Container(ft.Row([
+                    ft.ProgressRing(width=24, height=24, stroke_width=3, color=C.PRIMARY),
+                    ft.Text("Дар браузер ҳисоби Google-ро интихоб кунед, баъд ба ин ҷо баргардед.", size=14,
+                            color=C.TEXT, expand=True)], spacing=14), width=360),
+                actions=[ft.TextButton("Браузерро аз нав кушодан", on_click=lambda ev: self.open_url(url)),
                          ft.TextButton("Бекор", on_click=cancel)],
-                bgcolor=CREAM,
             )
             self.page.open(dlg)
             self.open_url(url)
-            try:
-                self.page.run_task(self._poll_google, dlg)
-            except Exception:  # noqa: BLE001
-                pass
+            self.run_async(self._poll_google, dlg)
 
         google_btn = ft.Container(
-            ft.Row([
-                ft.Container(ft.Text("G", size=18, weight=ft.FontWeight.W_900, color="#4285F4"), width=28,
-                             alignment=ft.alignment.center),
-                ft.Text("Бо Google ворид шудан", size=15, weight=ft.FontWeight.W_700, color=INK),
-            ], alignment=ft.MainAxisAlignment.CENTER, spacing=10),
-            bgcolor=CARD, border=ft.border.all(1.5, LINE), border_radius=14, height=52, on_click=google, ink=True,
-        )
+            ft.Row([ft.Text("G", size=19, weight=ft.FontWeight.W_900, color="#4285F4"),
+                    ft.Text("Идома бо Google", size=15, weight=ft.FontWeight.W_700, color=C.TEXT)],
+                   alignment=ft.MainAxisAlignment.CENTER, spacing=12),
+            bgcolor=C.SURFACE, border_radius=28, height=56, on_click=google, ink=True, shadow=shadow(0.5))
 
         def mode(m):
             self.login_mode = m
             self.refresh()
 
+        tabs = ft.Container(ft.Row([
+            ft.Container(ft.Text("Ворид шудан", size=14, weight=ft.FontWeight.W_700,
+                                 color=C.ON_PRIMARY if not signup else C.TEXT), expand=1, height=44, border_radius=22,
+                         alignment=ft.alignment.center, bgcolor=C.PRIMARY if not signup else None, animate=FAST,
+                         on_click=lambda e: mode("login")),
+            ft.Container(ft.Text("Бақайдгирӣ", size=14, weight=ft.FontWeight.W_700,
+                                 color=C.ON_PRIMARY if signup else C.TEXT), expand=1, height=44, border_radius=22,
+                         alignment=ft.alignment.center, bgcolor=C.PRIMARY if signup else None, animate=FAST,
+                         on_click=lambda e: mode("signup")),
+        ], spacing=4), bgcolor=C.SURFACE_2, border_radius=26, padding=4)
+
         body = self.wrap(
-            ft.Container(ft.Image(src="logo_dark.png", width=60, height=60), alignment=ft.alignment.center),
-            ft.Text("Бақайдгирӣ" if signup else "Хуш омадед", size=24, weight=ft.FontWeight.W_900, color=INK,
+            self.enter(ft.Container(ft.Image(src="logo_light.png" if self.dark else "logo_dark.png", width=46, height=46),
+                                    width=84, height=84, border_radius=28, bgcolor=C.SURFACE, shadow=shadow(0.6),
+                                    alignment=ft.alignment.center), kind="scale"),
+            ft.Text("Ҳисоби нав" if signup else "Хуш омадед", size=26, weight=ft.FontWeight.W_900, color=C.TEXT,
                     text_align=ft.TextAlign.CENTER),
-            ft.Text("Фармоишҳо ва маълумоти шумо дар ҳамаи дастгоҳҳо", size=13, color=MUTED,
+            ft.Text("Фармоишҳо ва маълумоти шумо дар ҳамаи дастгоҳҳо", size=13, color=C.SUB,
                     text_align=ft.TextAlign.CENTER),
-            ft.Row([chip("Ворид шудан", not signup, lambda e: mode("login")),
-                    chip("Бақайдгирӣ", signup, lambda e: mode("signup"))],
-                   alignment=ft.MainAxisAlignment.CENTER, spacing=8),
-            google_btn,
-            ft.Row([ft.Container(ft.Divider(color=LINE), expand=True), ft.Text("ё", color=MUTED),
-                    ft.Container(ft.Divider(color=LINE), expand=True)], spacing=10),
-            name if signup else ft.Container(),
-            email, pw, msg,
-            primary_button("Сабт шудан" if signup else "Ворид шудан", submit, IC.LOGIN),
-            ft.TextButton("Паролро фаромӯш кардед?", on_click=forgot, style=ft.ButtonStyle(color=MUTED))
+            tabs, google_btn,
+            ft.Row([ft.Container(ft.Divider(color=C.BORDER), expand=True), ft.Text("ё бо почта", color=C.SUB, size=12),
+                    ft.Container(ft.Divider(color=C.BORDER), expand=True)], spacing=10),
+            name if signup else ft.Container(), email, pw, msg,
+            primary_button("Сабт шудан" if signup else "Ворид шудан", submit, IC.ARROW_FORWARD_ROUNDED),
+            ft.TextButton("Паролро фаромӯш кардед?", on_click=forgot, style=ft.ButtonStyle(color=C.SUB))
             if not signup else ft.Container(),
-            spacing=14, top=8,
+            spacing=16, top=8,
         )
-        return self.sub_view("/login", "Ворид шудан", body)
+        return self.sub_view("/login", "Ҳисоб", body)
 
     async def _poll_google(self, dlg):
-        import asyncio
-
         for _ in range(150):
             await asyncio.sleep(2)
             if self._oauth_cancel:
@@ -1163,18 +1547,19 @@ class ShumanApp:
                 if ex.status == 0:
                     continue
                 self._close(dlg)
-                self.toast(ex.message, RED)
+                self.toast(ex.message, C.DANGER)
                 return
             except Exception:  # noqa: BLE001
                 continue
             if ok:
                 self._close(dlg)
+                self.dirty = True
                 self.toast(f"Хуш омадед, {self.cloud.user_label}!")
                 self.bg(self.cloud.push_pending)
                 self.go(self.after_login or "/profile")
                 return
         self._close(dlg)
-        self.toast("Вақт гузашт — аз нав кӯшиш кунед", RED)
+        self.toast("Вақт гузашт — аз нав кӯшиш кунед", C.DANGER)
 
     def _close(self, dlg):
         try:
@@ -1188,6 +1573,7 @@ class ShumanApp:
         if not order:
             return self.not_found()
         msg = order_text(order)
+        sent = bool(order.get("synced"))
 
         def wa(e):
             self.open_url(f"https://wa.me/{config.WHATSAPP}?text={urllib.parse.quote(msg)}")
@@ -1200,32 +1586,49 @@ class ShumanApp:
                 pass
             self.open_url(f"https://t.me/{config.TELEGRAM}")
 
+        info = ("Фармоиш ба мағоза фиристода шуд. Менеҷер ба зудӣ барои тасдиқ занг мезанад."
+                if sent else "Фармоиш нигоҳ дошта шуд ва ҳангоми пайдо шудани интернет худкор ба мағоза меравад.")
+        buttons = []
+        if filled(config.WHATSAPP):
+            buttons.append(soft_button("Нусха ба WhatsApp", wa, IC.CHAT_ROUNDED))
+        if filled(config.TELEGRAM):
+            buttons.append(ghost_button("Нусха ба Telegram", tg, IC.SEND_ROUNDED))
         body = self.wrap(
-            ft.Container(height=10),
-            ft.Container(ft.Icon(IC.CHECK_ROUNDED, color=CREAM, size=54), width=110, height=110,
-                         border_radius=55, bgcolor=GREEN, alignment=ft.alignment.center),
-            ft.Text("Фармоиш қабул шуд!", size=26, weight=ft.FontWeight.W_900, color=INK,
-                    text_align=ft.TextAlign.CENTER),
-            ft.Container(ft.Text(f"№ {order['number']}", size=18, weight=ft.FontWeight.W_800, color=GREEN),
-                         bgcolor=GREEN_SOFT, border_radius=12, padding=ft.padding.symmetric(horizontal=18, vertical=10),
+            ft.Container(height=12),
+            ft.Container(self.enter(ft.Container(ft.Icon(IC.CHECK_ROUNDED, color=C.ON_PRIMARY, size=58), width=120,
+                                                 height=120, border_radius=60, bgcolor=C.PRIMARY,
+                                                 alignment=ft.alignment.center,
+                                                 shadow=[ft.BoxShadow(blur_radius=40, color="#40103D2E",
+                                                                      offset=ft.Offset(0, 14))]), kind="scale"),
                          alignment=ft.alignment.center),
-            ft.Text("Барои зудтар тасдиқ шудан, фармоишро ба менеҷер фиристед.", size=14, color=MUTED,
-                    text_align=ft.TextAlign.CENTER),
-            card(ft.Column([
+            self.enter(ft.Text("Ташаккур! Фармоиш қабул шуд", size=24, weight=ft.FontWeight.W_900, color=C.TEXT,
+                               text_align=ft.TextAlign.CENTER), 1),
+            self.enter(ft.Container(ft.Text(f"№ {order['number']}", size=17, weight=ft.FontWeight.W_800,
+                                            color=C.PRIMARY), bgcolor=C.PRIMARY_SOFT, border_radius=16,
+                                    padding=ft.padding.symmetric(horizontal=18, vertical=10),
+                                    alignment=ft.alignment.center), 2),
+            ft.Text(info, size=14, color=C.SUB, text_align=ft.TextAlign.CENTER),
+            self.enter(card(ft.Column([
                 self._sum_row("Маҳсулот", f"{sum(i['qty'] for i in order['items'])} дона"),
                 self._sum_row("Расонидан", "Ройгон" if order["delivery"] == 0 else money(order["delivery"])),
                 self._sum_row("Пардохт", order["customer"].get("payment_label", "")),
-                ft.Divider(color=LINE),
-                self._sum_row("Ҳамагӣ", money(order["total"]), GREEN, big=True),
-            ], spacing=10)),
-            primary_button("Фиристодан ба WhatsApp", wa, IC.CHAT_ROUNDED),
-            ghost_button("Фиристодан ба Telegram", tg, IC.SEND_ROUNDED),
-            ft.TextButton("Фармоишҳои ман", on_click=lambda e: self.go("/orders"),
-                          style=ft.ButtonStyle(color=GREEN)),
-            ft.TextButton("Идомаи харид", on_click=lambda e: self.go("/"), style=ft.ButtonStyle(color=MUTED)),
+                ft.Divider(color=C.BORDER),
+                self._sum_row("Ҳамагӣ", money(order["total"]), big=True),
+            ], spacing=10), padding=18), 3),
+            primary_button("Пайгирии фармоиш", lambda e: self.go("/orders"), IC.LOCAL_SHIPPING_OUTLINED),
+            *buttons,
+            ft.TextButton("Идомаи харид", on_click=lambda e: self.go("/"), style=ft.ButtonStyle(color=C.SUB)),
             spacing=14,
         )
         return self.sub_view(f"/success/{number}", "Тайёр", body)
+
+    def _sum_row(self, lbl, value, big=False):
+        return ft.Row([
+            ft.Text(lbl, size=16 if big else 14, color=C.TEXT if big else C.SUB,
+                    weight=ft.FontWeight.W_800 if big else None),
+            ft.Text(value, size=20 if big else 14, color=C.TEXT,
+                    weight=ft.FontWeight.W_900 if big else ft.FontWeight.W_600),
+        ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN)
 
     # ----------------------------------------------------------------- orders
     def orders_view(self):
@@ -1239,67 +1642,59 @@ class ShumanApp:
             self.bg(check)
         if not st.orders:
             body = self.wrap(self.empty(IC.RECEIPT_LONG_OUTLINED, "Ҳоло фармоиш нест",
-                                        "Пас аз харид фармоишҳои шумо дар ин ҷо нишон дода мешаванд.",
+                                        "Пас аз харид фармоишҳои шумо ва ҳолати онҳо дар ин ҷо нишон дода мешаванд.",
                                         "Ба каталог", lambda e: self.go("/catalog")))
             return self.sub_view("/orders", "Фармоишҳои ман", body)
 
+        steps = ORDER_STATUSES[:4]
+
         def details(o):
             dlg = ft.AlertDialog(
-                title=ft.Text(f"№ {o['number']}", weight=ft.FontWeight.W_800),
-                content=ft.Container(ft.Text(order_text(o), size=13, selectable=True), width=360),
-                actions=[
-                    ft.TextButton("WhatsApp", on_click=lambda e: self.open_url(
-                        f"https://wa.me/{config.WHATSAPP}?text={urllib.parse.quote(order_text(o))}")),
-                    ft.TextButton("Пӯшидан", on_click=lambda e: self.page.close(dlg)),
-                ],
-                bgcolor=CREAM, scrollable=True,
+                title=ft.Text(f"№ {o['number']}", weight=ft.FontWeight.W_800, color=C.TEXT),
+                content=ft.Container(ft.Text(order_text(o), size=13, selectable=True, color=C.TEXT), width=360),
+                actions=([ft.TextButton("WhatsApp", on_click=lambda e: self.open_url(
+                    f"https://wa.me/{config.WHATSAPP}?text={urllib.parse.quote(order_text(o))}"))]
+                    if filled(config.WHATSAPP) else []) + [ft.TextButton("Пӯшидан", on_click=lambda e: self.page.close(dlg))],
+                bgcolor=C.SURFACE, scrollable=True,
             )
             self.page.open(dlg)
 
         rows = []
-        for o in st.orders:
-            first = o["items"][0] if o["items"] else None
-            thumb = ft.Container(width=64, height=64, border_radius=12, bgcolor=SAND)
-            if first and first["pid"] in BY_ID:
-                thumb.image = ft.DecorationImage(src=image_for(BY_ID[first["pid"]], first["color"]),
+        for i, o in enumerate(st.orders):
+            status = o.get("status") or steps[0]
+            cancelled = status == "Бекор шуд"
+            idx = steps.index(status) if status in steps else 0
+            first = o["items"][0] if o.get("items") else None
+            thumb = ft.Container(width=60, height=68, border_radius=14, bgcolor=C.SURFACE_2)
+            if first and first.get("pid") in BY_ID:
+                thumb.image = ft.DecorationImage(src=image_for(BY_ID[first["pid"]], first.get("color")),
                                                  fit=ft.ImageFit.COVER)
-            rows.append(card(ft.Row([
-                thumb,
-                ft.Column([
-                    ft.Row([ft.Text(f"№ {o['number']}", weight=ft.FontWeight.W_800, color=INK),
-                            self.badge(o.get("status", ""), GREEN_SOFT, GREEN)],
-                           alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
-                    ft.Text(f"{o['date']} · {sum(i['qty'] for i in o['items'])} дона", size=12, color=MUTED),
-                    ft.Text(money(o["total"]), weight=ft.FontWeight.W_800, color=GREEN, size=15),
-                ], spacing=4, expand=True),
-            ], spacing=12), padding=12, on_click=lambda e, o=o: details(o), ink=True))
+            progress = ft.Row([ft.Container(height=6, border_radius=3, expand=1,
+                                            bgcolor=(C.DANGER if cancelled else C.PRIMARY) if (j <= idx or cancelled)
+                                            else C.SURFACE_2) for j in range(len(steps))], spacing=4)
+            rows.append(self.enter(card(ft.Column([
+                ft.Row([thumb, ft.Column([
+                    ft.Row([ft.Text(f"№ {o['number']}", weight=ft.FontWeight.W_800, color=C.TEXT, expand=True),
+                            ft.Text(money(o.get("total", 0)), weight=ft.FontWeight.W_800, color=C.TEXT)]),
+                    ft.Text(f"{o.get('date', '')} · {sum(x.get('qty', 0) for x in o.get('items', []))} дона",
+                            size=12, color=C.SUB),
+                    ft.Text(("⏳ Дар навбати фиристодан" if not o.get("synced") and self.cloud.enabled else status),
+                            size=13, weight=ft.FontWeight.W_700, color=C.DANGER if cancelled else C.PRIMARY),
+                ], spacing=3, expand=True)], spacing=12),
+                progress,
+                ft.Row([ft.Text(s, size=10, color=C.SUB, expand=1, text_align=ft.TextAlign.CENTER) for s in steps]),
+            ], spacing=10), padding=14, on_click=lambda e, o=o: details(o), ink=True), i))
         return self.sub_view("/orders", "Фармоишҳои ман", self.wrap(*rows, spacing=12, top=4))
 
     # ---------------------------------------------------------------- profile
     def profile(self):
         st = self.store
         prof = st.profile
-        initials = "".join(w[0] for w in (prof.get("name") or "").split()[:2]).upper() or None
-
-        def logout(e):
-            self.cloud.logout()
-            self.toast("Шумо аз ҳисоб баромадед")
-            self.refresh()
-
-        def account_card():
-            if not self.cloud.enabled:
-                return ft.Container()
-            if self.cloud.logged_in:
-                return card(ft.Column([
-                    menu(IC.LOGOUT, "Баромадан аз ҳисоб", logout, self.cloud.session.get("email"), color=RED),
-                ]), padding=6)
-            return card(ft.Column([
-                menu(IC.LOGIN, "Ворид шудан / Бақайдгирӣ", lambda e: self.require_login("/profile"),
-                     "Бо Google ё почта"),
-            ]), padding=6)
+        name_ = prof.get("name") or (self.cloud.session.get("name") if self.cloud.logged_in else "") or ""
+        initials = "".join(w[0] for w in name_.split()[:2]).upper() or None
 
         def edit(e):
-            n = field("Ному насаб", prof.get("name", ""), icon=IC.PERSON_OUTLINE)
+            n = field("Ному насаб", prof.get("name", ""), icon=IC.PERSON_OUTLINE_ROUNDED)
             ph = field("Телефон", prof.get("phone", ""), icon=IC.PHONE_OUTLINED, keyboard=ft.KeyboardType.PHONE)
             ad = field("Суроға", prof.get("address", ""), icon=IC.HOME_OUTLINED)
 
@@ -1308,143 +1703,170 @@ class ShumanApp:
                 st.save_all()
                 self.bg(self.cloud.push_profile)
                 self.page.close(dlg)
+                self.dirty = True
                 self.toast("Маълумот нигоҳ дошта шуд")
                 self.refresh()
 
             dlg = ft.AlertDialog(
-                title=ft.Text("Маълумоти ман", weight=ft.FontWeight.W_800),
+                title=ft.Text("Маълумоти ман", weight=ft.FontWeight.W_800, color=C.TEXT),
                 content=ft.Container(ft.Column([n, ph, ad], tight=True, spacing=12), width=360),
                 actions=[ft.TextButton("Бекор", on_click=lambda ev: self.page.close(dlg)),
-                         ft.FilledButton("Нигоҳ доштан", on_click=save, style=ft.ButtonStyle(bgcolor=GREEN))],
-                bgcolor=CREAM,
+                         ft.FilledButton("Нигоҳ доштан", on_click=save,
+                                         style=ft.ButtonStyle(bgcolor=C.PRIMARY, color=C.ON_PRIMARY))],
+                bgcolor=C.SURFACE,
             )
             self.page.open(dlg)
 
         def about(e):
+            lines = [x for x in [f"📍 {config.ADDRESS}" if filled(config.ADDRESS) else "",
+                                 f"🕘 {config.WORK_HOURS}" if filled(config.WORK_HOURS) else "",
+                                 f"📞 {config.PHONE}" if filled(config.PHONE) else ""] if x]
             dlg = ft.AlertDialog(
-                title=ft.Row([ft.Image(src="logo_dark.png", width=30, height=30),
-                              ft.Text(config.BRAND, weight=ft.FontWeight.W_900, color=GREEN)], spacing=10),
-                content=ft.Container(ft.Column([
-                    ft.Text(config.ABOUT_TEXT, size=14),
-                    ft.Text(f"📍 {config.ADDRESS}\n🕘 {config.WORK_HOURS}\n📞 {config.PHONE}", size=13, color=MUTED),
-                    ft.Text("Версия 1.0.0", size=12, color=MUTED),
-                ], tight=True, spacing=12), width=360),
-                actions=[ft.TextButton("Пӯшидан", on_click=lambda ev: self.page.close(dlg))],
-                bgcolor=CREAM,
-            )
+                title=ft.Row([ft.Image(src="logo_light.png" if self.dark else "logo_dark.png", width=30, height=30),
+                              ft.Text(config.BRAND, weight=ft.FontWeight.W_900, color=C.TEXT)], spacing=10),
+                content=ft.Container(ft.Column([ft.Text(config.ABOUT_TEXT, size=14, color=C.TEXT)]
+                                               + ([ft.Text("\n".join(lines), size=13, color=C.SUB)] if lines else [])
+                                               + [ft.Text("Версия 2.0", size=12, color=C.SUB)],
+                                               tight=True, spacing=12), width=360),
+                actions=[ft.TextButton("Пӯшидан", on_click=lambda ev: self.page.close(dlg))], bgcolor=C.SURFACE)
             self.page.open(dlg)
 
         def reset(e):
             def yes(ev):
                 st.reset()
                 self.page.close(dlg)
-                self.toast("Ҳамаи маълумот тоза шуд")
+                self.dirty = True
+                self.toast("Маълумоти ин дастгоҳ тоза шуд")
                 self.refresh()
 
             dlg = ft.AlertDialog(
-                title=ft.Text("Тоза кардани маълумот?"),
-                content=ft.Text("Сабад, дӯстдоштаҳо, фармоишҳо ва профил нест мешаванд."),
+                title=ft.Text("Тоза кардан?", color=C.TEXT),
+                content=ft.Text("Сабад, дӯстдоштаҳо ва таърихи фармоишҳо дар ин дастгоҳ нест мешаванд.", color=C.TEXT),
                 actions=[ft.TextButton("Не", on_click=lambda ev: self.page.close(dlg)),
-                         ft.TextButton("Ҳа, тоза кун", on_click=yes, style=ft.ButtonStyle(color=RED))],
-                bgcolor=CREAM,
-            )
+                         ft.TextButton("Ҳа, тоза кун", on_click=yes, style=ft.ButtonStyle(color=C.DANGER))],
+                bgcolor=C.SURFACE)
             self.page.open(dlg)
 
-        def menu(ic, label, on_click, sub=None, color=INK):
-            return ft.Container(
-                ft.Row([
-                    ft.Container(ft.Icon(ic, color=GREEN if color == INK else color, size=20), width=40, height=40,
-                                 bgcolor=GREEN_SOFT if color == INK else "#F6E1DC", border_radius=12,
-                                 alignment=ft.alignment.center),
-                    ft.Column([ft.Text(label, size=15, weight=ft.FontWeight.W_600, color=color)]
-                              + ([ft.Text(sub, size=12, color=MUTED)] if sub else []), spacing=1, expand=True),
-                    ft.Icon(IC.CHEVRON_RIGHT, color=MUTED),
-                ], spacing=14),
-                padding=ft.padding.symmetric(horizontal=14, vertical=10), on_click=on_click, ink=True,
-                border_radius=14,
-            )
+        def logout(e):
+            self.cloud.logout()
+            self.dirty = True
+            self.toast("Шумо аз ҳисоб баромадед")
+            self.refresh()
+
+        def row(ic, lbl, on_click=None, sub=None, color=None, trailing=None):
+            color = color or C.TEXT
+            return ft.Container(ft.Row([
+                ft.Container(ft.Icon(ic, color=C.PRIMARY if color == C.TEXT else color, size=20), width=42, height=42,
+                             border_radius=14, bgcolor=C.PRIMARY_SOFT if color == C.TEXT else C.DANGER_SOFT,
+                             alignment=ft.alignment.center),
+                ft.Column([ft.Text(lbl, size=15, weight=ft.FontWeight.W_600, color=color)]
+                          + ([ft.Text(sub, size=12, color=C.SUB)] if sub else []), spacing=1, expand=True),
+                trailing or ft.Icon(IC.CHEVRON_RIGHT_ROUNDED, color=C.SUB),
+            ], spacing=14), padding=ft.padding.symmetric(horizontal=12, vertical=10), on_click=on_click,
+                ink=on_click is not None, border_radius=16)
+
+        def group(heading, rows_, i):
+            rows_ = [r for r in rows_ if r is not None]
+            if not rows_:
+                return ft.Container()
+            return self.enter(ft.Column([ft.Text(heading, size=13, weight=ft.FontWeight.W_700, color=C.SUB),
+                                         card(ft.Column(rows_, spacing=2), padding=6)], spacing=8), i)
 
         header = ft.Container(
-            border_radius=24, padding=20,
+            border_radius=28, padding=22,
             gradient=ft.LinearGradient(begin=ft.alignment.top_left, end=ft.alignment.bottom_right,
-                                       colors=[GREEN, GREEN_2]),
+                                       colors=HERO_GRADIENTS[0]),
             content=ft.Row([
-                ft.Container(
-                    ft.Text(initials, size=22, weight=ft.FontWeight.W_800, color=GREEN) if initials
-                    else ft.Icon(IC.PERSON, color=GREEN, size=30),
-                    width=64, height=64, border_radius=32, bgcolor=CREAM, alignment=ft.alignment.center),
+                ft.Container(ft.Text(initials, size=22, weight=ft.FontWeight.W_900, color="#0B2F23") if initials
+                             else ft.Icon(IC.PERSON_ROUNDED, color="#0B2F23", size=30),
+                             width=64, height=64, border_radius=22, bgcolor="#FFFFFF", alignment=ft.alignment.center),
                 ft.Column([
-                    ft.Text(prof.get("name") or (self.cloud.session.get("name") if self.cloud.logged_in else "")
-                            or "Меҳмон", size=19, weight=ft.FontWeight.W_800, color=CREAM),
+                    ft.Text(name_ or "Меҳмон", size=19, weight=ft.FontWeight.W_800, color="#FFFFFF"),
                     ft.Text((self.cloud.session.get("email") if self.cloud.logged_in else "")
-                            or prof.get("phone") or "Маълумотро пур кунед", size=13, color="#CFDCD3"),
-                ], spacing=2, expand=True),
-                ft.IconButton(IC.EDIT_OUTLINED, icon_color=CREAM, on_click=edit, tooltip="Таҳрир"),
+                            or prof.get("phone") or "Барои харид ворид шавед ё маълумотро пур кунед",
+                            size=12, color="#CFE0D6"),
+                ], spacing=3, expand=True),
+                ft.Container(ft.Icon(IC.EDIT_OUTLINED, color="#FFFFFF", size=20), width=40, height=40,
+                             border_radius=20, bgcolor="#26FFFFFF", alignment=ft.alignment.center, on_click=edit,
+                             tooltip="Таҳрир"),
             ], spacing=14),
         )
-
         stats = ft.Row([
-            self._stat(str(len(st.orders)), "Фармоиш", lambda e: self.go("/orders")),
-            self._stat(str(len(st.favorites)), "Дӯстдошта", lambda e: self.go("/favorites")),
-            self._stat(str(st.cart_count), "Дар сабад", lambda e: self.go("/cart")),
+            self._stat(str(len(st.orders)), "Фармоиш", IC.RECEIPT_LONG_OUTLINED, lambda e: self.go("/orders")),
+            self._stat(str(len(st.favorites)), "Дӯстдошта", IC.FAVORITE_BORDER_ROUNDED, lambda e: self.go("/favorites")),
+            self._stat(str(st.cart_count), "Дар сабад", IC.SHOPPING_BAG_OUTLINED, lambda e: self.go("/cart")),
         ], spacing=10)
 
-        return self.wrap(
-            title("Профил", 26),
-            header,
-            account_card(),
-            stats,
-            card(ft.Column([
-                menu(IC.RECEIPT_LONG_OUTLINED, "Фармоишҳои ман", lambda e: self.go("/orders")),
-                menu(IC.PERSON_OUTLINE, "Маълумоти ман", edit, prof.get("address") or None),
-                menu(IC.STRAIGHTEN, "Ҷадвали андозаҳо", lambda e: self.size_guide(PRODUCTS[0])),
-            ], spacing=2), padding=6),
-            text("Тамос бо мо", 16, ft.FontWeight.W_800),
-            card(ft.Column([
-                menu(IC.CHAT_OUTLINED, "WhatsApp", lambda e: self.open_url(f"https://wa.me/{config.WHATSAPP}"),
-                     config.PHONE),
-                menu(IC.SEND_OUTLINED, "Telegram", lambda e: self.open_url(f"https://t.me/{config.TELEGRAM}"),
-                     "@" + config.TELEGRAM),
-                menu(IC.CAMERA_ALT_OUTLINED, "Instagram",
-                     lambda e: self.open_url(f"https://instagram.com/{config.INSTAGRAM}"), "@" + config.INSTAGRAM),
-                menu(IC.PHONE_OUTLINED, "Занг задан",
-                     lambda e: self.open_url("tel:" + config.PHONE.replace(" ", "")), config.WORK_HOURS),
-            ], spacing=2), padding=6),
-            card(ft.Column([
-                menu(IC.INFO_OUTLINE, f"Дар бораи {config.BRAND}", about),
-                menu(IC.ADMIN_PANEL_SETTINGS_OUTLINED, "Панели админ", lambda e: self.go("/admin"),
-                     "Барои соҳиби мағоза"),
-                menu(IC.DELETE_SWEEP_OUTLINED, "Тоза кардани маълумот", reset, color=RED),
-            ], spacing=2), padding=6),
-            self.footer(),
-            spacing=14,
-        )
+        login_card = None
+        if self.cloud.enabled and not self.cloud.logged_in:
+            login_card = self.enter(ft.Container(ft.Row([
+                ft.Column([ft.Text("Ҳисоби SHUMAN", size=16, weight=ft.FontWeight.W_800, color=C.TEXT),
+                           ft.Text("Бо Google ё почта — фармоишҳо дар ҳамаи дастгоҳҳо", size=12, color=C.SUB)],
+                          spacing=2, expand=True),
+                ft.Container(primary_button("Ворид", lambda e: self.require_login("/profile"), height=44)),
+            ], spacing=12), bgcolor=C.ACCENT_SOFT, border_radius=22, padding=16), 1)
 
-    def _stat(self, value, label, on_click):
+        dark_switch = ft.Switch(value=self.dark, active_color=C.PRIMARY, on_change=lambda e: self.toggle_dark(e.control.value))
+        contacts = [
+            row(IC.CHAT_OUTLINED, "WhatsApp", lambda e: self.open_url(f"https://wa.me/{config.WHATSAPP}"),
+                config.PHONE if filled(config.PHONE) else None) if filled(config.WHATSAPP) else None,
+            row(IC.SEND_OUTLINED, "Telegram", lambda e: self.open_url(f"https://t.me/{config.TELEGRAM}"),
+                "@" + config.TELEGRAM) if filled(config.TELEGRAM) else None,
+            row(IC.CAMERA_ALT_OUTLINED, "Instagram", lambda e: self.open_url(f"https://instagram.com/{config.INSTAGRAM}"),
+                "@" + config.INSTAGRAM) if filled(config.INSTAGRAM) else None,
+            row(IC.PHONE_OUTLINED, "Занг задан", lambda e: self.open_url("tel:" + config.PHONE.replace(" ", "")),
+                config.WORK_HOURS if filled(config.WORK_HOURS) else None) if filled(config.PHONE) else None,
+        ]
+        blocks = [
+            self.top_bar("Профил"),
+            self.enter(header, 0),
+            login_card or ft.Container(),
+            self.enter(stats, 1),
+            group("Ҳисоб", [
+                row(IC.RECEIPT_LONG_OUTLINED, "Фармоишҳои ман", lambda e: self.go("/orders"), "Ҳолат ва таърих"),
+                row(IC.PERSON_OUTLINE_ROUNDED, "Маълумоти ман", edit, prof.get("address") or "Ном, телефон, суроға"),
+                row(IC.ADMIN_PANEL_SETTINGS_OUTLINED, "Панели админ", lambda e: self.go("/admin"),
+                    "Фармоишҳо, маҳсулот, танзимот") if self.cloud.is_admin else None,
+            ], 2),
+            group("Барнома", [
+                row(IC.DARK_MODE_OUTLINED, "Ҳолати торик", None, None, trailing=dark_switch),
+                row(IC.STRAIGHTEN_ROUNDED, "Ҷадвали андозаҳо",
+                    lambda e: self.size_guide(PRODUCTS[0] if PRODUCTS else {"category": "tshirts"})),
+                row(IC.INFO_OUTLINE_ROUNDED, f"Дар бораи {config.BRAND}", about),
+            ], 3),
+            group("Тамос бо мо", contacts, 4),
+            group("", [
+                row(IC.LOGOUT_ROUNDED, "Баромадан аз ҳисоб", logout, self.cloud.session.get("email"), color=C.DANGER)
+                if self.cloud.logged_in else None,
+                row(IC.DELETE_SWEEP_OUTLINED, "Тоза кардани маълумоти дастгоҳ", reset, color=C.DANGER),
+            ], 5),
+            self.footer(),
+        ]
+        return self.wrap(*blocks, spacing=18)
+
+    def _stat(self, value, lbl, ic, on_click):
         return ft.Container(
-            ft.Column([ft.Text(value, size=22, weight=ft.FontWeight.W_900, color=GREEN),
-                       ft.Text(label, size=12, color=MUTED)],
+            ft.Column([ft.Icon(ic, size=20, color=C.PRIMARY),
+                       ft.Text(value, size=22, weight=ft.FontWeight.W_900, color=C.TEXT),
+                       ft.Text(lbl, size=12, color=C.SUB)],
                       horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=2),
-            bgcolor=CARD, border_radius=18, border=ft.border.all(1, LINE), padding=14, expand=1,
-            on_click=on_click, ink=True,
-        )
+            bgcolor=C.SURFACE, border_radius=22, padding=14, expand=1, on_click=on_click, ink=True, shadow=shadow(0.4))
 
     # ----------------------------------------------------------------- errors
     def not_found(self):
-        body = self.wrap(self.empty(IC.SEARCH_OFF, "Саҳифа ёфт нашуд", "Шояд ин маҳсулот дигар нест.",
+        body = self.wrap(self.empty(IC.SEARCH_OFF_ROUNDED, "Саҳифа ёфт нашуд", "Шояд ин маҳсулот дигар нест.",
                                     "Ба асосӣ", lambda e: self.go("/")))
-        return self.sub_view(self.page.route, "Ёфт нашуд", body)
+        return self.sub_view(self.page.route or "/", "Ёфт нашуд", body)
 
     def error_view(self, ex):
         return ft.View(
-            route="/",
-            bgcolor=CREAM,
-            controls=[ft.SafeArea(ft.Column([
-                ft.Icon(IC.ERROR_OUTLINE, color=RED, size=48),
-                ft.Text("Хатогӣ рух дод", size=20, weight=ft.FontWeight.W_800, color=INK),
-                ft.Text(str(ex), size=12, color=MUTED, selectable=True),
-                ft.FilledButton("Ба асосӣ", on_click=lambda e: self.go("/")),
-            ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=12), expand=True)],
+            route="/", bgcolor=C.BG,
+            controls=[ft.SafeArea(ft.Container(ft.Column([
+                ft.Icon(IC.ERROR_OUTLINE, color=C.DANGER, size=48),
+                ft.Text("Хатогӣ рух дод", size=20, weight=ft.FontWeight.W_800, color=C.TEXT),
+                ft.Text(str(ex), size=12, color=C.SUB, selectable=True),
+                ft.FilledButton("Ба асосӣ", on_click=lambda e: (setattr(self, "dirty", True), self.go("/"))),
+            ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=12), padding=24), expand=True)],
         )
 
 

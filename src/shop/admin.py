@@ -8,16 +8,16 @@ from . import config, remote
 from .data import CATEGORIES, COLOR_INFO, DEFAULT_PRODUCTS, GARMENTS, TAGS, image_for
 from .state import order_text
 from .sync import ORDER_STATUSES
-from .theme import (CARD, CREAM, GOLD, GREEN, GREEN_SOFT, INK, LINE, MUTED, RED, SAND, card, chip,
-                    field, ghost_button, money, primary_button, text, title)
+from .theme import C, card, chip, field, ghost_button, money, primary_button, text, title
 
-STATUS_COLORS = {
-    "Қабул шуд": ("#E8EEF8", "#2B4F86"),
-    "Тасдиқ шуд": (GREEN_SOFT, GREEN),
-    "Дар роҳ": ("#F3E7D3", "#8A5A1F"),
-    "Расонида шуд": ("#DDEFE3", "#1D6B3A"),
-    "Бекор шуд": ("#F6E1DC", RED),
-}
+def status_colors(status):
+    return {
+        "Қабул шуд": ("#E3ECF8", "#2B4F86"),
+        "Тасдиқ шуд": (C.PRIMARY_SOFT, C.PRIMARY),
+        "Дар роҳ": (C.ACCENT_SOFT, "#8A5A1F"),
+        "Расонида шуд": (C.PRIMARY_SOFT, C.SUCCESS),
+        "Бекор шуд": (C.DANGER_SOFT, C.DANGER),
+    }.get(status, (C.SURFACE_2, C.TEXT))
 
 
 class AdminPanel:
@@ -60,13 +60,13 @@ class AdminPanel:
         try:
             action()
         except remote.ApiError as e:
-            self.app.toast(f"Хатогӣ: {e.message}", RED)
+            self.app.toast(f"Хатогӣ: {e.message}", C.DANGER)
             if e.status == 401:
                 self.cloud.logout()
                 self.app.refresh()
             return False
         except Exception as e:  # noqa: BLE001
-            self.app.toast(f"Хатогӣ: {e}", RED)
+            self.app.toast(f"Хатогӣ: {e}", C.DANGER)
             return False
         if ok_msg:
             self.app.toast(ok_msg)
@@ -106,19 +106,19 @@ class AdminPanel:
 
         header = ft.Row([
             ft.Column([
-                ft.Text("Хуш омадед 👋", size=13, color=MUTED),
+                ft.Text("Хуш омадед 👋", size=13, color=C.SUB),
                 ft.Text(self.cloud.session.get("email") or "Админ", size=16, weight=ft.FontWeight.W_800,
-                        color=INK, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                        color=C.TEXT, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
             ], spacing=0, expand=True),
-            ft.IconButton(IC.REFRESH, icon_color=GREEN, tooltip="Нав кардан",
+            ft.IconButton(IC.REFRESH, icon_color=C.PRIMARY, tooltip="Нав кардан",
                           on_click=lambda e: (self.load(force=True), app.refresh())),
-            ft.IconButton(IC.LOGOUT, icon_color=RED, tooltip="Баромадан", on_click=self.logout),
+            ft.IconButton(IC.LOGOUT, icon_color=C.DANGER, tooltip="Баромадан", on_click=self.logout),
         ])
 
         content = []
         if self.error:
-            content.append(card(ft.Row([ft.Icon(IC.ERROR_OUTLINE, color=RED),
-                                        ft.Text(self.error, color=RED, size=13, expand=True, selectable=True)])))
+            content.append(card(ft.Row([ft.Icon(IC.ERROR_OUTLINE, color=C.DANGER),
+                                        ft.Text(self.error, color=C.DANGER, size=13, expand=True, selectable=True)])))
         if self.tab == "orders":
             content += self.orders_tab()
         elif self.tab == "products":
@@ -153,25 +153,25 @@ class AdminPanel:
             "Ба GitHub push кунед — APK ва EXE-и нав бо админ панел сохта мешаванд",
         ]
         return ft.Column([
-            ft.Container(ft.Icon(IC.CLOUD_OFF_OUTLINED, color=GOLD, size=40), bgcolor="#F3E7D3", width=84,
+            ft.Container(ft.Icon(IC.CLOUD_OFF_OUTLINED, color=C.ACCENT, size=40), bgcolor=C.ACCENT_SOFT, width=84,
                          height=84, border_radius=42, alignment=ft.alignment.center),
             title("Сервер ҳоло пайваст нест", 20),
             ft.Text("Барои он ки маълумоти тамос, маҳсулот ва нархҳоро аз ин ҷо иваз кунед ва фармоишҳоро "
-                    "бинед, як бор серверро пайваст кунед (5 дақиқа, ройгон):", size=14, color=MUTED),
+                    "бинед, як бор серверро пайваст кунед (5 дақиқа, ройгон):", size=14, color=C.SUB),
             card(ft.Column([
-                ft.Row([ft.Container(ft.Text(str(i), color=CREAM, weight=ft.FontWeight.W_800, size=12),
-                                     bgcolor=GREEN, width=24, height=24, border_radius=12,
+                ft.Row([ft.Container(ft.Text(str(i), color=C.ON_PRIMARY, weight=ft.FontWeight.W_800, size=12),
+                                     bgcolor=C.PRIMARY, width=24, height=24, border_radius=12,
                                      alignment=ft.alignment.center),
-                        ft.Text(s, size=13, color=INK, expand=True)], spacing=10,
+                        ft.Text(s, size=13, color=C.TEXT, expand=True)], spacing=10,
                        vertical_alignment=ft.CrossAxisAlignment.START)
                 for i, s in enumerate(steps, 1)
             ], spacing=12)),
-            ft.Text("Дастури пурра: файли SUPABASE.md дар папкаи лоиҳа.", size=12, color=MUTED),
+            ft.Text("Дастури пурра: файли SUPABASE.md дар папкаи лоиҳа.", size=12, color=C.SUB),
         ], spacing=14, horizontal_alignment=ft.CrossAxisAlignment.CENTER)
 
     # ---------------------------------------------------------------- orders
     def status_badge(self, status):
-        bg, fg = STATUS_COLORS.get(status, (SAND, INK))
+        bg, fg = status_colors(status)
         return ft.Container(ft.Text(status, size=11, weight=ft.FontWeight.W_700, color=fg), bgcolor=bg,
                             border_radius=8, padding=ft.padding.symmetric(horizontal=8, vertical=4))
 
@@ -197,20 +197,20 @@ class AdminPanel:
         for o in shown:
             c = o.get("customer") or {}
             items.append(card(ft.Column([
-                ft.Row([ft.Text(f"№ {o.get('number')}", weight=ft.FontWeight.W_800, color=INK, expand=True),
+                ft.Row([ft.Text(f"№ {o.get('number')}", weight=ft.FontWeight.W_800, color=C.TEXT, expand=True),
                         self.status_badge(o.get("status", ""))]),
-                ft.Text(f"{c.get('name', '')} · {c.get('phone', '')}", size=13, color=INK),
+                ft.Text(f"{c.get('name', '')} · {c.get('phone', '')}", size=13, color=C.TEXT),
                 ft.Row([ft.Text(f"{self.fmt_date(o.get('created_at'))} · {c.get('city', '')}", size=12,
-                                color=MUTED, expand=True),
-                        ft.Text(money(o.get("total") or 0), weight=ft.FontWeight.W_800, color=GREEN)]),
+                                color=C.SUB, expand=True),
+                        ft.Text(money(o.get("total") or 0), weight=ft.FontWeight.W_800, color=C.PRIMARY)]),
             ], spacing=6), padding=14, on_click=lambda e, o=o: self.order_dialog(o), ink=True))
         return items
 
     def stat(self, value, label):
         return ft.Container(ft.Column([
-            ft.Text(value, size=17, weight=ft.FontWeight.W_900, color=GREEN, max_lines=1),
-            ft.Text(label, size=12, color=MUTED)], spacing=2, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
-            bgcolor=CARD, border_radius=16, border=ft.border.all(1, LINE), padding=12, expand=1)
+            ft.Text(value, size=17, weight=ft.FontWeight.W_900, color=C.PRIMARY, max_lines=1),
+            ft.Text(label, size=12, color=C.SUB)], spacing=2, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
+            bgcolor=C.SURFACE, border_radius=16, border=ft.border.all(1, C.BORDER), padding=12, expand=1)
 
     def set_filter(self, s):
         self.status_filter = s
@@ -241,7 +241,7 @@ class AdminPanel:
             details = str(o)
         status = ft.Dropdown(value=o.get("status") if o.get("status") in ORDER_STATUSES else ORDER_STATUSES[0],
                              options=[ft.dropdown.Option(s, s) for s in ORDER_STATUSES], label="Ҳолат",
-                             border_radius=12, border_color=LINE, width=300)
+                             border_radius=12, border_color=C.BORDER, width=300)
         digits = "".join(ch for ch in str(c.get("phone", "")) if ch.isdigit())
         if len(digits) == 9:
             digits = "992" + digits
@@ -268,11 +268,11 @@ class AdminPanel:
                 ft.Text(details, size=13, selectable=True),
             ], tight=True, spacing=12), width=380),
             actions=[
-                ft.TextButton("Нест кардан", on_click=remove, style=ft.ButtonStyle(color=RED)),
+                ft.TextButton("Нест кардан", on_click=remove, style=ft.ButtonStyle(color=C.DANGER)),
                 ft.TextButton("Пӯшидан", on_click=lambda e: self.page.close(dlg)),
-                ft.FilledButton("Нигоҳ доштан", on_click=save, style=ft.ButtonStyle(bgcolor=GREEN)),
+                ft.FilledButton("Нигоҳ доштан", on_click=save, style=ft.ButtonStyle(bgcolor=C.PRIMARY)),
             ],
-            bgcolor=CREAM, scrollable=True,
+            bgcolor=C.SURFACE, scrollable=True,
         )
         self.page.open(dlg)
 
@@ -282,9 +282,9 @@ class AdminPanel:
             on_yes()
 
         dlg = ft.AlertDialog(
-            title=ft.Text(heading), content=ft.Text(body), bgcolor=CREAM,
+            title=ft.Text(heading), content=ft.Text(body), bgcolor=C.SURFACE,
             actions=[ft.TextButton("Не", on_click=lambda e: self.page.close(dlg)),
-                     ft.TextButton("Ҳа", on_click=yes, style=ft.ButtonStyle(color=RED))],
+                     ft.TextButton("Ҳа", on_click=yes, style=ft.ButtonStyle(color=C.DANGER))],
         )
         self.page.open(dlg)
 
@@ -301,22 +301,22 @@ class AdminPanel:
             items.append(card(ft.Column([
                 text("Дар сервер ҳоло маҳсулот нест", 15, ft.FontWeight.W_800),
                 ft.Text(f"Мизоҷон ҳоло {len(DEFAULT_PRODUCTS)} маҳсулоти намунаро мебинанд. Онҳоро ба сервер "
-                        "бор кунед, то таҳрир карда тавонед.", size=13, color=MUTED),
+                        "бор кунед, то таҳрир карда тавонед.", size=13, color=C.SUB),
                 ghost_button("Бор кардани маҳсулоти намуна", self.seed, IC.CLOUD_UPLOAD_OUTLINED, height=46),
             ], spacing=10)))
         for p in products or []:
             items.append(card(ft.Row([
-                ft.Container(width=64, height=64, border_radius=12, bgcolor=SAND,
+                ft.Container(width=64, height=64, border_radius=12, bgcolor=C.SURFACE_2,
                              image=ft.DecorationImage(src=image_for(p), fit=ft.ImageFit.COVER)),
                 ft.Column([
-                    ft.Text(p["name"], weight=ft.FontWeight.W_700, color=INK, max_lines=1,
+                    ft.Text(p["name"], weight=ft.FontWeight.W_700, color=C.TEXT, max_lines=1,
                             overflow=ft.TextOverflow.ELLIPSIS),
                     ft.Text(f"{money(p['price'])}" + (f"  (пеш {money(p['old_price'])})" if p.get("old_price") else ""),
-                            size=13, color=GREEN, weight=ft.FontWeight.W_700),
+                            size=13, color=C.PRIMARY, weight=ft.FontWeight.W_700),
                     ft.Text(("✅ Дар мағоза" if p["active"] else "⛔ Пинҳон") + f" · {len(p['colors'])} ранг",
-                            size=12, color=MUTED),
+                            size=12, color=C.SUB),
                 ], spacing=3, expand=True),
-                ft.Icon(IC.CHEVRON_RIGHT, color=MUTED),
+                ft.Icon(IC.CHEVRON_RIGHT, color=C.SUB),
             ], spacing=12), padding=10, on_click=lambda e, pid=p["id"]: self.open_editor(pid), ink=True))
         return items
 
@@ -365,7 +365,7 @@ class AdminPanel:
             except (TypeError, ValueError):
                 return 5.0
 
-        preview = ft.Container(width=120, height=120, border_radius=16, bgcolor=SAND)
+        preview = ft.Container(width=120, height=120, border_radius=16, bgcolor=C.SURFACE_2)
 
         def update_preview():
             fake = {**f, "colors": f["colors"] or ["black"]}
@@ -387,27 +387,27 @@ class AdminPanel:
         desc = field("Тавсиф", f.get("desc", ""), setv("desc"), IC.NOTES, multiline=True)
         img = field("Пайванди акс (ихтиёрӣ, https://…)", f.get("image_url", ""), setv("image_url"), IC.IMAGE_OUTLINED,
                     ft.KeyboardType.URL)
-        upload_state = ft.Text("", size=12, color=MUTED, visible=False)
+        upload_state = ft.Text("", size=12, color=C.SUB, visible=False)
 
         def on_file(path):
-            upload_state.value, upload_state.color, upload_state.visible = "Бор шуда истодааст…", MUTED, True
+            upload_state.value, upload_state.color, upload_state.visible = "Бор шуда истодааст…", C.SUB, True
             self.page.update()
 
             def work():
                 try:
                     url = self.cloud.upload_image(path)
                 except remote.ApiError as ex:
-                    upload_state.value, upload_state.color = f"Хатогӣ: {ex.message}", RED
+                    upload_state.value, upload_state.color = f"Хатогӣ: {ex.message}", C.DANGER
                     self.page.update()
                     return
                 except Exception as ex:  # noqa: BLE001
-                    upload_state.value, upload_state.color = f"Хатогӣ: {ex}", RED
+                    upload_state.value, upload_state.color = f"Хатогӣ: {ex}", C.DANGER
                     self.page.update()
                     return
                 f["image_url"] = url
                 img.value = url
                 where = "SAADI CLOUD" if remote.saadi_configured() else "Supabase Storage"
-                upload_state.value, upload_state.color = f"✓ Акс бор шуд ({where})", GREEN
+                upload_state.value, upload_state.color = f"✓ Акс бор шуд ({where})", C.PRIMARY
                 update_preview()
 
             app.bg(work)
@@ -417,17 +417,13 @@ class AdminPanel:
             img.value = ""
             upload_state.visible = False
             update_preview()
-        rating = field("Рейтинг (0–5)", str(f.get("rating", 5.0)), setv("rating", to_float), IC.STAR_OUTLINE,
-                       ft.KeyboardType.NUMBER)
-        reviews = field("Шумораи баҳоҳо", str(f.get("reviews", 0)), setv("reviews", to_int), IC.REVIEWS_OUTLINED,
-                        ft.KeyboardType.NUMBER)
         sort = field("Тартиб (рақами хурд — аввал)", str(f.get("sort", 100)), setv("sort", to_int), IC.SORT,
                      ft.KeyboardType.NUMBER)
 
-        category = ft.Dropdown(label="Категория", value=f["category"], border_radius=14, border_color=LINE,
+        category = ft.Dropdown(label="Категория", value=f["category"], border_radius=14, border_color=C.BORDER,
                                expand=True, on_change=setv("category"),
                                options=[ft.dropdown.Option(c["id"], c["name"]) for c in CATEGORIES if c["id"] != "all"])
-        garment = ft.Dropdown(label="Расми намуна", value=f["garment"], border_radius=14, border_color=LINE,
+        garment = ft.Dropdown(label="Расми намуна", value=f["garment"], border_radius=14, border_color=C.BORDER,
                               expand=True, on_change=setv("garment"),
                               options=[ft.dropdown.Option(g, n) for g, n in GARMENTS])
 
@@ -438,9 +434,9 @@ class AdminPanel:
             colors_row.controls = [
                 ft.Container(
                     ft.Row([ft.Container(width=14, height=14, border_radius=7, bgcolor=hexv,
-                                         border=ft.border.all(1, LINE)),
-                            ft.Text(label, size=12, color=CREAM if c in f["colors"] else INK)], tight=True, spacing=6),
-                    bgcolor=GREEN if c in f["colors"] else CARD, border=ft.border.all(1, GREEN if c in f["colors"] else LINE),
+                                         border=ft.border.all(1, C.BORDER)),
+                            ft.Text(label, size=12, color=C.ON_PRIMARY if c in f["colors"] else C.TEXT)], tight=True, spacing=6),
+                    bgcolor=C.PRIMARY if c in f["colors"] else C.SURFACE, border=ft.border.all(1, C.PRIMARY if c in f["colors"] else C.BORDER),
                     border_radius=20, padding=ft.padding.symmetric(horizontal=10, vertical=7),
                     on_click=lambda e, c=c: toggle(f["colors"], c, build_colors),
                 ) for c, (label, hexv) in COLOR_INFO.items()
@@ -464,7 +460,7 @@ class AdminPanel:
         build_colors()
         build_tags()
 
-        active = ft.Switch(label="Дар мағоза нишон додан", value=bool(f.get("active", True)), active_color=GREEN,
+        active = ft.Switch(label="Дар мағоза нишон додан", value=bool(f.get("active", True)), active_color=C.PRIMARY,
                            on_change=lambda e: f.__setitem__("active", bool(e.control.value)))
 
         def save(e):
@@ -485,7 +481,7 @@ class AdminPanel:
             if errors:
                 self.page.update()
                 msg = next((x for x in errors if isinstance(x, str)), "Майдонҳои сурхро санҷед")
-                app.toast(msg, RED)
+                app.toast(msg, C.DANGER)
                 return
             prod = dict(f)
             prod["name"] = prod["name"].strip()
@@ -513,13 +509,13 @@ class AdminPanel:
 
         body = app.wrap(
             ft.Row([preview, ft.Column([
-                ft.Text("Акс", weight=ft.FontWeight.W_800, color=INK),
+                ft.Text("Акс", weight=ft.FontWeight.W_800, color=C.TEXT),
                 ft.Text("Агар акс набошад, расми намуна бо ранги аввал нишон дода мешавад.",
-                        size=12, color=MUTED),
+                        size=12, color=C.SUB),
                 ft.Row([
                     ft.OutlinedButton("Бор кардани акс", icon=IC.UPLOAD_OUTLINED,
                                       on_click=lambda e: app.pick_image(on_file)),
-                    ft.TextButton("Тоза", on_click=clear_img, style=ft.ButtonStyle(color=MUTED)),
+                    ft.TextButton("Тоза", on_click=clear_img, style=ft.ButtonStyle(color=C.SUB)),
                 ], wrap=True, spacing=4),
                 upload_state,
             ], expand=True, spacing=4)], spacing=14),
@@ -530,9 +526,8 @@ class AdminPanel:
             sizes,
             text("Тамғаҳо", 14, ft.FontWeight.W_800), tags_row,
             desc, img,
-            ft.Row([ft.Container(rating, expand=1), ft.Container(reviews, expand=1)], spacing=10),
             sort, active,
-            ghost_button("Нест кардани маҳсулот", remove, IC.DELETE_OUTLINE, color=RED) if not is_new else ft.Container(),
+            ghost_button("Нест кардани маҳсулот", remove, IC.DELETE_OUTLINE, color=C.DANGER) if not is_new else ft.Container(),
             spacing=12, top=4,
         )
         bottom = primary_button("Нигоҳ доштан", save, IC.SAVE_OUTLINED)
@@ -599,13 +594,13 @@ class AdminPanel:
                     values[k] = v
             if bad:
                 self.page.update()
-                app.toast("Майдонҳои сурхро санҷед", RED)
+                app.toast("Майдонҳои сурхро санҷед", C.DANGER)
                 return
             self.run(lambda: self.cloud.save_settings(values), "Танзимот нигоҳ дошта шуд ✓", reload=False,
                      after=lambda: (self.__setattr__("settings_form", None), app.refresh()))
 
         out.append(ft.Text("Тағйирот пас аз нигоҳ доштан дар ҳамаи телефонҳо ва сайт нав мешавад "
-                           "(ҳангоми кушодани барнома).", size=12, color=MUTED))
+                           "(ҳангоми кушодани барнома).", size=12, color=C.SUB))
         out.append(primary_button("Нигоҳ доштани танзимот", save, IC.SAVE_OUTLINED))
         return out
 
