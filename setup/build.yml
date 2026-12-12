@@ -1,0 +1,132 @@
+name: SHUMAN — сохтани APK, EXE ва Веб
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+env:
+  PYTHON_VERSION: "3.12"
+  FLET_VERSION: "0.28.3"
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: "utf-8"
+  FLET_CLI_NO_RICH_OUTPUT: "1"
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Санҷиш
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install flet==${{ env.FLET_VERSION }}
+      - run: python tests/smoke_test.py
+
+  apk:
+    name: Android APK
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: pip install flet==${{ env.FLET_VERSION }}
+      - name: flet build apk
+        run: flet build apk --build-version 1.0.${{ github.run_number }} --build-number ${{ github.run_number }} -v
+      - name: Ном гузоштан
+        run: |
+          mkdir -p out
+          cp "$(ls build/apk/*.apk | head -n1)" out/SHUMAN.apk
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHUMAN-android-apk
+          path: out/SHUMAN.apk
+
+  windows:
+    name: Windows EXE
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install flet==${{ env.FLET_VERSION }}
+      - name: flet build windows
+        run: flet build windows --build-version 1.0.${{ github.run_number }} --build-number ${{ github.run_number }} -v
+      - name: Zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          Compress-Archive -Path build/windows/* -DestinationPath out/SHUMAN-windows.zip
+          Get-ChildItem out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHUMAN-windows
+          path: out/SHUMAN-windows.zip
+
+  web:
+    name: Веб (GitHub Pages)
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install flet==${{ env.FLET_VERSION }}
+      - name: flet build web
+        run: flet build web --base-url ${{ github.event.repository.name }} --route-url-strategy hash -v
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+        continue-on-error: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  release:
+    name: Release (барои скачать)
+    needs: [apk, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: ls -la dist
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: SHUMAN v1.0.${{ github.run_number }}
+          make_latest: true
+          body: |
+            **SHUMAN — мағозаи либоси мардона**
+
+            - 📱 `SHUMAN.apk` — барои Android (насб кунед)
+            - 💻 `SHUMAN-windows.zip` — барои Windows (кушоед ва `shuman.exe`-ро иҷро кунед)
+          files: |
+            dist/SHUMAN.apk
+            dist/SHUMAN-windows.zip

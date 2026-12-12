@@ -1,0 +1,18 @@
+[project]
+name = "shuman"
+version = "1.0.0"
+description = "SHUMAN — мағозаи либоси мардона"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "SHUMAN" }]
+dependencies = ["flet==0.28.3"]
+
+[tool.flet]
+org = "tj.shuman"
+product = "SHUMAN"
+company = "SHUMAN"
+copyright = "Copyright (C) 2026 SHUMAN"
+
+[tool.flet.app]
+path = "src"
+module = "main"
