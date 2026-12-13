@@ -1,6 +1,6 @@
 """Санҷиш: дар код ва саҳифаҳо ранги сабз (hue 75°–170°) намонд.
 
-Истисно: рангҳои худи маҳсулот (data.py / generate_images.py — масалан куртаи сабз) ва логотипи Google.
+Истисно: рангҳои худи маҳсулот (data.py, catalog.json / generate_images.py — масалан куртаи сабз) ва логотипи Google.
 """
 import colorsys
 import os
@@ -8,7 +8,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SKIP = {"data.py", "generate_images.py", "check_no_green.py", "i18n_data.py"}
+SKIP = {"data.py", "generate_images.py", "check_no_green.py", "i18n_data.py", "catalog.json"}
 HEX = re.compile(r"#([0-9A-Fa-f]{8}|[0-9A-Fa-f]{6})\b")
 bad = []
 for base, dirs, files in os.walk(ROOT):
