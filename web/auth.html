@@ -3,64 +3,231 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SHUMAN — воридшавӣ</title>
+<meta name="robots" content="noindex">
+<title>SHUMAN</title>
 <style>
-  :root { --green:#0E3B28; --cream:#F6F2EA; --gold:#B8894A; --muted:#6F7A73; }
-  * { box-sizing: border-box; }
-  body { margin:0; min-height:100vh; display:grid; place-items:center; background:var(--cream);
-         font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:#15201A; }
-  .card { width:min(420px, 92vw); background:#fff; border:1px solid #E3DCCD; border-radius:24px;
-          padding:36px 28px; text-align:center; }
-  .logo { font-weight:900; letter-spacing:3px; color:var(--green); font-size:22px; }
-  .tag { color:var(--gold); font-size:11px; font-weight:700; letter-spacing:2px; margin-top:2px; }
-  .icon { width:84px; height:84px; border-radius:50%; margin:28px auto 18px; display:grid; place-items:center;
-          font-size:40px; background:#DCE6DF; color:var(--green); }
-  .icon.err { background:#F6E1DC; color:#B4412F; }
+  :root { --green:#0B3022; --ivory:#F5F0E5; --text:#171A18; --gray:#858985; --line:#E4DED1; --red:#B4412F; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:var(--ivory);
+         font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--text); }
+  .card { width:min(420px,92vw); background:#fff; border:1px solid var(--line); border-radius:28px;
+          padding:36px 28px 30px; text-align:center; animation:in .5s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes in { from { opacity:0; transform:translateY(14px) scale(.98); } }
+  .logo { font-weight:900; letter-spacing:4px; color:var(--green); font-size:22px; }
+  .icon { width:84px; height:84px; border-radius:50%; margin:26px auto 18px; display:grid; place-items:center;
+          font-size:38px; background:#E3EAE5; color:var(--green); animation:pop .45s .1s cubic-bezier(.2,1.4,.4,1) both; }
+  @keyframes pop { from { transform:scale(.6); opacity:0; } }
+  .icon.err { background:#F6E1DC; color:var(--red); }
   h1 { font-size:22px; margin:0 0 10px; }
-  p { color:var(--muted); line-height:1.5; margin:0; }
-  .spin { width:34px; height:34px; border:4px solid #DCE6DF; border-top-color:var(--green); border-radius:50%;
-          animation: s 0.9s linear infinite; margin:0 auto; }
-  @keyframes s { to { transform: rotate(360deg); } }
+  p { color:var(--gray); line-height:1.55; margin:0; }
+  .spin { width:32px; height:32px; border:3px solid #DCE6DF; border-top-color:var(--green); border-radius:50%;
+          animation:s .9s linear infinite; }
+  @keyframes s { to { transform:rotate(360deg); } }
+  form { margin-top:22px; text-align:left; display:none; }
+  label { font-size:13px; color:var(--gray); display:block; margin:12px 0 6px; }
+  .pw { position:relative; }
+  input { width:100%; height:52px; border:1.5px solid var(--line); border-radius:16px; padding:0 48px 0 16px;
+          font-size:16px; outline:none; transition:border-color .2s; background:#FBFAF7; }
+  input:focus { border-color:var(--green); background:#fff; }
+  .eye { position:absolute; right:8px; top:8px; width:36px; height:36px; border:0; background:none; cursor:pointer;
+         font-size:18px; color:var(--gray); }
+  .meter { height:4px; border-radius:2px; background:var(--line); margin-top:8px; overflow:hidden; }
+  .meter i { display:block; height:100%; width:0; background:var(--red); transition:width .25s, background .25s; }
+  .hint { font-size:12px; color:var(--gray); margin-top:6px; min-height:16px; }
+  .err-t { color:var(--red); font-size:13px; margin-top:10px; min-height:18px; }
+  button.main { width:100%; height:54px; border:0; border-radius:27px; background:var(--green); color:#fff;
+                font-size:16px; font-weight:700; margin-top:16px; cursor:pointer; transition:transform .15s, opacity .2s; }
+  button.main:active { transform:scale(.98); }
+  button.main:disabled { opacity:.55; cursor:default; }
+  .langs { margin-top:22px; display:flex; gap:6px; justify-content:center; }
+  .langs a { font-size:12px; color:var(--gray); text-decoration:none; padding:4px 10px; border-radius:12px; }
+  .langs a.on { background:var(--ivory); color:var(--green); font-weight:700; }
 </style>
 </head>
 <body>
 <div class="card">
-  <div class="logo">SHUMAN</div><div class="tag">ЛИБОСИ МАРДОНА</div>
+  <div class="logo">SHUMAN</div>
   <div id="icon" class="icon"><div class="spin"></div></div>
-  <h1 id="title">Як лаҳза…</h1>
-  <p id="text">Воридшавӣ тасдиқ шуда истодааст.</p>
+  <h1 id="title"></h1>
+  <p id="text"></p>
+  <form id="pwform" autocomplete="on">
+    <label for="pw1" id="l1"></label>
+    <div class="pw"><input id="pw1" type="password" autocomplete="new-password" minlength="8" required>
+      <button type="button" class="eye" data-for="pw1" aria-label="show">👁</button></div>
+    <div class="meter"><i id="bar"></i></div>
+    <div class="hint" id="hint"></div>
+    <label for="pw2" id="l2"></label>
+    <div class="pw"><input id="pw2" type="password" autocomplete="new-password" required>
+      <button type="button" class="eye" data-for="pw2" aria-label="show">👁</button></div>
+    <div class="err-t" id="err"></div>
+    <button class="main" id="save" type="submit"></button>
+  </form>
+  <div class="langs" id="langs"></div>
 </div>
 <script>
 (function () {
+  // Суроғаи сервер ва калиди ОММАВӢ (publishable) — ин калид махфӣ нест, дар барнома ҳам ҳаст.
+  var BASE = "https://bnxsopvnvvaznaxgloua.supabase.co";
+  var KEY = "sb_publishable_86mGSTWp2xnSCRnU2Iznlg_PqxNBRD6";
+  var L = {
+    tg: { wait:"Як лаҳза…", checking:"Санҷида истодаем.", okGoogle:"Шумо ворид шудед",
+          okGoogleT:"Ин саҳифаро пӯшед ва ба барномаи SHUMAN баргардед — он худкор ворид мешавад.",
+          okConfirm:"Почта тасдиқ шуд", okConfirmT:"Акнун ба барномаи SHUMAN баргардед ва бо почта ва рамзи худ ворид шавед.",
+          newPw:"Рамзи нав", newPwT:"Рамзи нав барои ҳисоби SHUMAN-и худ гузоред.", pw1:"Рамзи нав", pw2:"Такрори рамз",
+          save:"Нигоҳ доштан", saving:"Нигоҳ дошта мешавад…", pwDone:"Рамз иваз шуд",
+          pwDoneT:"Ба барномаи SHUMAN баргардед ва бо рамзи нав ворид шавед.", short:"Камаш 8 аломат",
+          weak:"Заиф", fair:"Миёна", good:"Хуб", strong:"Қавӣ", mismatch:"Рамзҳо мувофиқ нестанд",
+          bad:"Пайванд нодуруст ё кӯҳна аст", badT:"Аз барнома аз нав дархост кунед.",
+          expired:"Мӯҳлати пайванд гузашт", expiredT:"Дар барнома «Рамзро фаромӯш кардед?»-ро аз нав пахш кунед.",
+          net:"Пайваст нашуд", netT:"Интернетро санҷед ва аз нав кӯшиш кунед.", fail:"Хатогӣ" },
+    ru: { wait:"Секунду…", checking:"Проверяем.", okGoogle:"Вы вошли",
+          okGoogleT:"Закройте эту страницу и вернитесь в приложение SHUMAN — вход произойдёт автоматически.",
+          okConfirm:"Почта подтверждена", okConfirmT:"Вернитесь в приложение SHUMAN и войдите с почтой и паролем.",
+          newPw:"Новый пароль", newPwT:"Задайте новый пароль для аккаунта SHUMAN.", pw1:"Новый пароль", pw2:"Повторите пароль",
+          save:"Сохранить", saving:"Сохраняем…", pwDone:"Пароль изменён",
+          pwDoneT:"Вернитесь в приложение SHUMAN и войдите с новым паролем.", short:"Минимум 8 символов",
+          weak:"Слабый", fair:"Средний", good:"Хороший", strong:"Надёжный", mismatch:"Пароли не совпадают",
+          bad:"Ссылка неверна или устарела", badT:"Запросите новую в приложении.",
+          expired:"Срок действия ссылки истёк", expiredT:"Нажмите «Забыли пароль?» в приложении ещё раз.",
+          net:"Нет соединения", netT:"Проверьте интернет и попробуйте снова.", fail:"Ошибка" },
+    en: { wait:"One moment…", checking:"Checking.", okGoogle:"You're signed in",
+          okGoogleT:"Close this page and return to the SHUMAN app — it will sign you in automatically.",
+          okConfirm:"Email confirmed", okConfirmT:"Return to the SHUMAN app and sign in with your email and password.",
+          newPw:"New password", newPwT:"Set a new password for your SHUMAN account.", pw1:"New password", pw2:"Repeat password",
+          save:"Save", saving:"Saving…", pwDone:"Password changed",
+          pwDoneT:"Return to the SHUMAN app and sign in with your new password.", short:"At least 8 characters",
+          weak:"Weak", fair:"Fair", good:"Good", strong:"Strong", mismatch:"Passwords don't match",
+          bad:"Invalid or expired link", badT:"Request a new one in the app.",
+          expired:"This link has expired", expiredT:"Tap “Forgot password?” in the app again.",
+          net:"No connection", netT:"Check your internet and try again.", fail:"Error" }
+  };
   var q = new URLSearchParams(location.search);
   var h = new URLSearchParams(location.hash.replace(/^#/, ""));
-  var sid = q.get("sid"), base = q.get("s"), key = q.get("k"), code = q.get("code");
-  var err = q.get("error_description") || h.get("error_description") || q.get("error");
+  var lang = L[q.get("lang")] ? q.get("lang") : ((navigator.language || "").slice(0, 2) === "ru" ? "ru" : "tg");
+  var T = L[lang];
+  document.documentElement.lang = lang;
+  var $ = function (id) { return document.getElementById(id); };
+
+  var token = h.get("access_token");
+  // --- форма барои рамзи нав
+  function score(p) {
+    var s = 0;
+    if (p.length >= 8) s++; if (p.length >= 12) s++;
+    if (/[a-z]/.test(p) && /[A-Z]/.test(p)) s++;
+    if (/\d/.test(p)) s++; if (/[^A-Za-z0-9]/.test(p)) s++;
+    return Math.min(4, s);
+  }
+  function meter() {
+    var p = $("pw1").value, s = score(p);
+    var cols = ["#B4412F", "#B4412F", "#C4964F", "#3C7A55", "#0B3022"];
+    $("bar").style.width = (p ? (s + 1) * 20 : 0) + "%"; $("bar").style.background = cols[s];
+    $("hint").textContent = !p ? T.short : (p.length < 8 ? T.short : [T.weak, T.weak, T.fair, T.good, T.strong][s]);
+  }
+  $("pw1").addEventListener("input", meter);
+  [].forEach.call(document.querySelectorAll(".eye"), function (b) {
+    b.onclick = function () { var i = $(b.dataset.for); i.type = i.type === "password" ? "text" : "password"; };
+  });
+  $("pwform").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var p1 = $("pw1").value, p2 = $("pw2").value;
+    $("err").textContent = "";
+    if (p1.length < 8) { $("err").textContent = T.short; return; }
+    if (p1 !== p2) { $("err").textContent = T.mismatch; return; }
+    $("save").disabled = true; $("save").textContent = T.saving;
+    fetch(BASE + "/auth/v1/user", { method: "PUT",
+      headers: { "apikey": KEY, "Authorization": "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ password: p1 }) })
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (r.ok) {
+            $("pwform").style.display = "none";
+            state = function () { show(true, T.pwDone, T.pwDoneT); }; render();
+            fetch(BASE + "/auth/v1/logout?scope=local", { method: "POST",
+              headers: { "apikey": KEY, "Authorization": "Bearer " + token } }).catch(function () {});
+          } else {
+            $("save").disabled = false; $("save").textContent = T.save;
+            var m = (j && (j.msg || j.message || j.error_description)) || "";
+            $("err").textContent = /expired|invalid jwt|token/i.test(m) ? T.expired : (m || T.fail + " " + r.status);
+          }
+        });
+      })
+      .catch(function () { $("save").disabled = false; $("save").textContent = T.save; $("err").textContent = T.netT; });
+  });
   function show(ok, title, text) {
-    var i = document.getElementById("icon");
+    var i = $("icon");
     i.className = ok ? "icon" : "icon err";
     i.textContent = ok ? "✓" : "!";
-    document.getElementById("title").textContent = title;
-    document.getElementById("text").textContent = text;
+    $("title").textContent = title;
+    $("text").textContent = text || "";
   }
-  if (err) { show(false, "Ворид шудан нашуд", err); return; }
-  if (!sid || !base || !key || !code || !/^https:\/\/[a-z0-9.-]+$/i.test(base)) {
-    show(false, "Пайванд нодуруст аст", "Аз барномаи SHUMAN аз нав «Бо Google ворид шудан»-ро пахш кунед.");
+  function langs() {
+    $("langs").innerHTML = "";
+    [["tg","Тоҷикӣ"],["ru","Русский"],["en","English"]].forEach(function (x) {
+      var a = document.createElement("a");
+      a.href = "#"; a.textContent = x[1]; if (x[0] === lang) a.className = "on";
+      a.onclick = function (e) { e.preventDefault(); lang = x[0]; T = L[lang]; document.documentElement.lang = lang; render(); };
+      $("langs").appendChild(a);
+    });
+  }
+  var state = null;
+  function render() { langs(); if (state) state(); }
+
+  $("title").textContent = T.wait; $("text").textContent = T.checking; langs();
+
+  var err = q.get("error_description") || h.get("error_description") || q.get("error") || h.get("error");
+  var errCode = q.get("error_code") || h.get("error_code") || "";
+  var mode = q.get("mode") || "";
+  var type = h.get("type") || q.get("type") || "";
+
+  if (err) {
+    state = function () {
+      if (/expired/i.test(errCode + err)) show(false, T.expired, T.expiredT); else show(false, T.bad, T.badT);
+    };
+    return render();
+  }
+
+  // 1) Google: барнома код-ро бо sid мегирад
+  var sid = q.get("sid"), code = q.get("code");
+  if (sid && code) {
+    var base = q.get("s") || BASE, key = q.get("k") || KEY;
+    if (!/^https:\/\/[a-z0-9.-]+\.supabase\.co$/i.test(base)) { state = function () { show(false, T.bad, T.badT); }; return render(); }
+    var hd = { "apikey": key, "Content-Type": "application/json", "Prefer": "return=minimal" };
+    if (key.indexOf("eyJ") === 0) hd["Authorization"] = "Bearer " + key;
+    fetch(base + "/rest/v1/auth_handoff", { method: "POST", headers: hd, body: JSON.stringify({ sid: sid, code: code }) })
+      .then(function (r) {
+        if (r.ok || r.status === 409) { state = function () { show(true, T.okGoogle, T.okGoogleT); }; }
+        else { state = function () { show(false, T.fail + " " + r.status, T.badT); }; }
+        history.replaceState(null, "", location.pathname + "?lang=" + lang);
+        render();
+      })
+      .catch(function () { state = function () { show(false, T.net, T.netT); }; render(); });
     return;
   }
-  var headers = { "apikey": key, "Content-Type": "application/json", "Prefer": "return=minimal" };
-  if (key.indexOf("eyJ") === 0) headers["Authorization"] = "Bearer " + key;
-  fetch(base + "/rest/v1/auth_handoff", { method: "POST", headers: headers,
-        body: JSON.stringify({ sid: sid, code: code }) })
-    .then(function (r) {
-      if (r.ok || r.status === 409) {
-        show(true, "Тайёр!", "Шумо ворид шудед. Ин саҳифаро пӯшед ва ба барномаи SHUMAN баргардед.");
-        history.replaceState(null, "", location.pathname);
-      } else {
-        return r.text().then(function (t) { show(false, "Хатогӣ " + r.status, t.slice(0, 200)); });
-      }
-    })
-    .catch(function () { show(false, "Пайваст нашуд", "Интернетро санҷед ва аз нав кӯшиш кунед."); });
+
+  // 2) Барқарорсозии рамз
+  if (mode === "recovery" || type === "recovery") {
+    if (!token) { state = function () { show(false, T.bad, T.badT); }; return render(); }
+    history.replaceState(null, "", location.pathname + "?mode=recovery&lang=" + lang);
+    state = function () {
+      var i = $("icon"); i.className = "icon"; i.textContent = "🔑";
+      $("title").textContent = T.newPw; $("text").textContent = T.newPwT;
+      $("l1").textContent = T.pw1; $("l2").textContent = T.pw2; $("save").textContent = T.save;
+      $("pwform").style.display = "block"; meter();
+    };
+    render();
+    $("pw1").focus();
+    return;
+  }
+
+  // 3) Тасдиқи почта
+  if (mode === "confirm" || type === "signup" || type === "email_change" || token) {
+    history.replaceState(null, "", location.pathname + "?lang=" + lang);
+    state = function () { show(true, T.okConfirm, T.okConfirmT); };
+    return render();
+  }
+  state = function () { show(false, T.bad, T.badT); };
+  render();
+
 })();
 </script>
 </body>

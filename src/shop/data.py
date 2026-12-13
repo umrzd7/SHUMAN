@@ -167,6 +167,10 @@ def normalize_product(row):
         "rating": round(float(row.get("rating") or 5.0), 1),
         "reviews": max(0, _int(row.get("reviews"))),
         "desc": str(row.get("description", row.get("desc", "")) or ""),
+        "name_ru": str(row.get("name_ru") or "").strip(),
+        "name_en": str(row.get("name_en") or "").strip(),
+        "desc_ru": str(row.get("description_ru", row.get("desc_ru", "")) or ""),
+        "desc_en": str(row.get("description_en", row.get("desc_en", "")) or ""),
         "image_url": str(row.get("image_url") or "").strip(),
         "active": row.get("active", True) is not False,
         "sort": _int(row.get("sort"), 100),
@@ -181,6 +185,8 @@ def to_row(p):
         "price": int(p["price"]), "old_price": p.get("old_price") or None, "colors": p["colors"],
         "sizes": p["sizes"], "tags": p.get("tags", []), "rating": p.get("rating", 5.0),
         "reviews": int(p.get("reviews", 0)), "description": p.get("desc", ""),
+        "name_ru": p.get("name_ru", ""), "name_en": p.get("name_en", ""),
+        "description_ru": p.get("desc_ru", ""), "description_en": p.get("desc_en", ""),
         "image_url": p.get("image_url", ""), "active": p.get("active", True), "sort": int(p.get("sort", 100)),
     }
 
@@ -189,6 +195,11 @@ def set_products(rows):
     """Рӯйхати маҳсулотро иваз мекунад (PRODUCTS ва BY_ID ҳамон объектҳо мемонанд)."""
     items = [x for x in (normalize_product(r) for r in rows or []) if x]
     items = [x for x in items if x["active"]]
+    from . import i18n
+
+    for x in items:  # тарҷумаҳое, ки админ ворид кардааст
+        i18n.register(x["name"], x.get("name_ru"), x.get("name_en"))
+        i18n.register(x.get("desc", ""), x.get("desc_ru"), x.get("desc_en"))
     if not items:  # сервер холӣ — маҳсулоти пешфарз
         items = [dict(p) for p in DEFAULT_PRODUCTS]
     items.sort(key=lambda x: x.get("sort", 100))

@@ -417,6 +417,10 @@ class AdminPanel:
                                                          if x.strip()]), IC.STRAIGHTEN,
                       hint="S, M, L, XL  ё  30, 32, 34")
         desc = field("Тавсиф", f.get("desc", ""), setv("desc"), IC.NOTES, multiline=True)
+        name_ru = field("Номи маҳсулот (русӣ)", f.get("name_ru", ""), setv("name_ru"), IC.TRANSLATE)
+        name_en = field("Номи маҳсулот (англисӣ)", f.get("name_en", ""), setv("name_en"), IC.TRANSLATE)
+        desc_ru = field("Тавсиф (русӣ)", f.get("desc_ru", ""), setv("desc_ru"), IC.NOTES, multiline=True)
+        desc_en = field("Тавсиф (англисӣ)", f.get("desc_en", ""), setv("desc_en"), IC.NOTES, multiline=True)
         img = field("Пайванди акс (ихтиёрӣ, https://…)", f.get("image_url", ""), setv("image_url"), IC.IMAGE_OUTLINED,
                     ft.KeyboardType.URL)
         upload_state = ft.Text("", size=12, color=C.SUB, visible=False)
@@ -558,6 +562,8 @@ class AdminPanel:
             sizes,
             text("Тамғаҳо", 14, ft.FontWeight.W_800), tags_row,
             desc, img,
+            text("Тарҷума барои мизоҷони русзабон ва англисзабон", 14, ft.FontWeight.W_800),
+            name_ru, name_en, desc_ru, desc_en,
             sort, active,
             ghost_button("Нест кардани маҳсулот", remove, IC.DELETE_OUTLINE, color=C.DANGER) if not is_new else ft.Container(),
             spacing=12, top=4,

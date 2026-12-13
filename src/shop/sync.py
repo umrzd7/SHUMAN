@@ -145,32 +145,83 @@ class Cloud:
     def _after_login(self, session):
         self.session = session
         try:
-            session["is_admin"] = bool(remote.rpc("is_admin", {}, token=session["access_token"]))
+            role = remote.rpc("my_role", {}, token=session["access_token"])
+            session["role"] = role if isinstance(role, str) else None
         except Exception:
-            session["is_admin"] = False
+            session["role"] = None
+        session["is_admin"] = session["role"] in ("owner", "super_admin")
         self._set("session", session)
         self.pull_profile()
         return session
 
     def login(self, email, password):
-        return self._after_login(remote.sign_in(email.strip(), password))
+        return self._after_login(remote.sign_in(email.strip().lower(), password))
 
     def signup(self, email, password, name=""):
         """True — ворид шуд; False — почтаро тасдиқ кардан лозим."""
-        s = remote.sign_up(email.strip(), password, name.strip())
+        s = remote.sign_up(email.strip().lower(), password, name.strip())
+        if name:
+            self.store.profile["name"] = name.strip()
+            self.store.save_all()
         if s:
             if name and not s.get("name"):
                 s["name"] = name.strip()
             self._after_login(s)
             if name:
-                self.store.profile["name"] = name.strip()
-                self.store.save_all()
                 self.push_profile()
             return True
         return False
 
+    def resend_confirmation(self, email):
+        remote.resend_confirmation(email.strip().lower())
+
     def recover(self, email):
-        remote.recover(email.strip())
+        remote.recover(email.strip().lower())
+
+    def change_password(self, current, new):
+        """Пароли ҷориро месанҷад ва навро мегузорад."""
+        email = self.session.get("email", "") if self.session else ""
+        if not email:
+            raise remote.ApiError(401, "Аввал ворид шавед")
+        try:
+            fresh = remote.sign_in(email, current)
+        except remote.ApiError as e:
+            if e.status in (400, 401):
+                raise remote.ApiError(400, "Пароли ҷорӣ нодуруст аст", "wrong_current_password") from e
+            raise
+        for k in ("is_admin", "role"):
+            fresh[k] = self.session.get(k)
+        self.session = fresh
+        self._set("session", fresh)
+        remote.update_user({"password": new}, token=fresh["access_token"])
+
+    def update_name(self, name):
+        name = name.strip()
+        self._authed(remote.update_user, {"data": {"name": name, "full_name": name}})
+        self.session["name"] = name
+        self._set("session", self.session)
+        self.store.profile["name"] = name
+        self.store.save_all()
+        self.push_profile()
+
+    def request_deletion(self, reason=""):
+        self._authed(remote.insert, "deletion_requests", {"reason": reason[:1000]})
+
+    def logout_everywhere(self):
+        if self.session:
+            try:
+                remote.sign_out(self.token(), "global")
+            except Exception:  # noqa: BLE001
+                pass
+        self.session = None
+        self._set("session", None)
+
+    def save_language(self, lang):
+        if self.logged_in:
+            try:
+                self._authed(remote.update, "profiles", {"id": self.session.get("user_id", "")}, {"language": lang})
+            except Exception:  # noqa: BLE001
+                pass
 
     def google_start(self):
         """Пайванди воридшавӣ бо Google-ро месозад (PKCE + handoff)."""
@@ -207,6 +258,7 @@ class Cloud:
             try:
                 fresh = remote.refresh(self.session.get("refresh_token", ""))
                 fresh["is_admin"] = self.session.get("is_admin", False)
+                fresh["role"] = self.session.get("role")
                 for k in ("name", "avatar"):
                     fresh[k] = fresh.get(k) or self.session.get(k, "")
                 self.session = fresh
@@ -342,7 +394,9 @@ class Cloud:
     def refresh_admin_flag(self):
         if self.logged_in:
             try:
-                self.session["is_admin"] = bool(self._authed(remote.rpc, "is_admin", {}))
+                role = self._authed(remote.rpc, "my_role", {})
+                self.session["role"] = role if isinstance(role, str) else None
+                self.session["is_admin"] = self.session["role"] in ("owner", "super_admin")
                 self._set("session", self.session)
             except Exception:
                 pass

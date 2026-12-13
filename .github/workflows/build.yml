@@ -32,6 +32,7 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
       - run: pip install flet==${{ env.FLET_VERSION }}
       - run: python tests/smoke_test.py
+      - run: python tests/i18n_test.py
 
   apk:
     name: Android APK
@@ -57,7 +58,7 @@ jobs:
         # Такрор ҳангоми хатои шабака (масалан 429 аз Gradle)
         run: |
           for i in 1 2 3; do
-            flet build apk --build-version 2.1.${{ github.run_number }} --build-number ${{ github.run_number }} -v && break
+            flet build apk --build-version 2.2.${{ github.run_number }} --build-number ${{ github.run_number }} -v && break
             echo "Кӯшиши $i нашуд, интизорӣ..."; sleep 90
           done
           ls build/apk/*.apk
@@ -85,7 +86,7 @@ jobs:
         shell: bash
         run: |
           for i in 1 2 3; do
-            flet build windows --build-version 2.1.${{ github.run_number }} --build-number ${{ github.run_number }} -v && break
+            flet build windows --build-version 2.2.${{ github.run_number }} --build-number ${{ github.run_number }} -v && break
             echo "retry $i"; sleep 90
           done
           ls build/windows
@@ -115,8 +116,8 @@ jobs:
       - run: pip install flet==${{ env.FLET_VERSION }}
       - name: flet build web
         run: flet build web --base-url ${{ github.event.repository.name }} --route-url-strategy hash -v
-      - name: Саҳифаи воридшавӣ (auth.html)
-        run: cp web/auth.html build/web/auth.html
+      - name: Саҳифаҳои воридшавӣ ва махфият
+        run: cp web/*.html build/web/
       - uses: actions/configure-pages@v5
         with:
           enablement: true
@@ -139,8 +140,8 @@ jobs:
       - run: ls -la dist
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.1.${{ github.run_number }}
-          name: SHUMAN v2.1.${{ github.run_number }}
+          tag_name: v2.2.${{ github.run_number }}
+          name: SHUMAN v2.2.${{ github.run_number }}
           make_latest: true
           body: |
             **SHUMAN — мағозаи либоси мардона**

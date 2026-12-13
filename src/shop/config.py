@@ -12,6 +12,7 @@ SUPABASE_BUCKET = "products"   # Storage барои аксҳо (агар SAADI C
 
 # Саҳифае, ки пас аз воридшавӣ бо Google кушода мешавад (GitHub Pages-и шумо)
 AUTH_CALLBACK_URL = "https://umrzd7.github.io/SHUMAN/auth.html"
+LANG = "tg"  # забони ҷорӣ: tg / ru / en (аз i18n.set_lang иваз мешавад)
 
 # --- SAADI CLOUD (анбори аксҳо) — ихтиёрӣ, дастур: SAADI.md --------------------
 SAADI_URL = ""             # масалан "https://cloud.shuman.tj" (бояд аз интернет дастрас бошад)

@@ -14,10 +14,11 @@ IS_WEB = sys.platform == "emscripten"
 
 
 class ApiError(Exception):
-    def __init__(self, status, message):
+    def __init__(self, status, message, code=""):
         super().__init__(f"{status}: {message}")
         self.status = status
         self.message = message
+        self.code = code or ""
 
 
 def _ssl_context():
@@ -77,11 +78,12 @@ def http(method, url, headers=None, body=None, timeout=15, raw=None):
     except ValueError:
         payload = text
     if status >= 400:
-        msg = payload
+        msg, code = payload, ""
         if isinstance(payload, dict):
             msg = (payload.get("msg") or payload.get("message") or payload.get("error_description")
                    or payload.get("error") or payload)
-        raise ApiError(status, str(msg))
+            code = str(payload.get("error_code") or payload.get("code") or "")
+        raise ApiError(status, str(msg), code)
     return payload
 
 
@@ -150,22 +152,51 @@ def refresh(refresh_token):
     return _session(data)
 
 
+def _key_header():
+    return {"apikey": config.SUPABASE_ANON_KEY.strip()}
+
+
+def _redirect(mode):
+    base = (config.AUTH_CALLBACK_URL or "").strip()
+    return base + ("&" if "?" in base else "?") + "mode=" + mode + "&lang=" + (config.LANG or "tg") if base else ""
+
+
 def sign_up(email, password, name=""):
-    """Бақайдгирӣ. Агар тасдиқи почта лозим бошад — session None бармегардад."""
-    data = http("POST", f"{_base()}/auth/v1/signup", {"apikey": config.SUPABASE_ANON_KEY.strip()},
-                {"email": email, "password": password, "data": {"name": name}})
+    """Бақайдгирӣ. Сессия бармегардонад ё None (агар тасдиқи почта лозим бошад).
+    Агар почта аллакай сабт шуда бошад, ApiError(code="user_already_exists") мебарорад."""
+    q = "?redirect_to=" + urllib.parse.quote(_redirect("confirm"), safe="") if _redirect("confirm") else ""
+    data = http("POST", f"{_base()}/auth/v1/signup{q}", _key_header(),
+                {"email": email, "password": password, "data": {"name": name, "full_name": name}})
     if isinstance(data, dict) and data.get("access_token"):
         return _session(data)
+    user = data.get("user", data) if isinstance(data, dict) else {}
+    # Supabase барои почтаи аллакай сабтшуда корбари «холӣ» (identities = []) бармегардонад.
+    if isinstance(user, dict) and user.get("identities") == []:
+        raise ApiError(422, "User already registered", "user_already_exists")
     return None
 
 
+def resend_confirmation(email):
+    q = "?redirect_to=" + urllib.parse.quote(_redirect("confirm"), safe="") if _redirect("confirm") else ""
+    http("POST", f"{_base()}/auth/v1/resend{q}", _key_header(), {"type": "signup", "email": email})
+
+
 def recover(email):
-    http("POST", f"{_base()}/auth/v1/recover", {"apikey": config.SUPABASE_ANON_KEY.strip()}, {"email": email})
+    q = "?redirect_to=" + urllib.parse.quote(_redirect("recovery"), safe="") if _redirect("recovery") else ""
+    http("POST", f"{_base()}/auth/v1/recover{q}", _key_header(), {"email": email})
 
 
-def sign_out(token):
+def get_user(token):
+    return http("GET", f"{_base()}/auth/v1/user", _headers(token))
+
+
+def update_user(values, token=None):
+    return http("PUT", f"{_base()}/auth/v1/user", _headers(token), values)
+
+
+def sign_out(token, scope="local"):
     try:
-        http("POST", f"{_base()}/auth/v1/logout", _headers(token), {})
+        http("POST", f"{_base()}/auth/v1/logout?scope={scope}", _headers(token), {})
     except Exception:
         pass
 
@@ -205,6 +236,8 @@ def _session(data):
         "user_id": user.get("id", ""),
         "name": meta.get("name") or meta.get("full_name") or "",
         "avatar": meta.get("avatar_url") or meta.get("picture") or "",
+        "provider": (user.get("app_metadata") or {}).get("provider", "email"),
+        "verified": bool(user.get("email_confirmed_at") or user.get("confirmed_at")),
     }
 
 

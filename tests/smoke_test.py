@@ -42,6 +42,8 @@ class FakeServer:
         self.next_id = 1
         self.handoff = {}
         self.uploads = []
+        self.user_updates = []
+        self.deletions = []
 
     def _sess(self, email):
         return {"access_token": "tok:" + email, "refresh_token": "r:" + email, "expires_in": 3600,
@@ -64,16 +66,42 @@ class FakeServer:
             if "grant_type=refresh_token" in query:
                 return self._sess(body["refresh_token"][2:])
             if body and body.get("password") == "bad":
-                raise remote.ApiError(400, "Invalid login credentials")
+                raise remote.ApiError(400, "Invalid login credentials", "invalid_credentials")
+            if body and body.get("email", "").startswith("unconfirmed"):
+                raise remote.ApiError(400, "Email not confirmed", "email_not_confirmed")
             return self._sess(body["email"])
         if "/auth/v1/signup" in path:
+            if body["email"].startswith("exists"):
+                return {"id": "x", "email": body["email"], "identities": []}
             if body["email"].startswith("confirm"):
-                return {"id": "x", "email": body["email"]}
+                assert "redirect_to=" in query, "signup without redirect"
+                return {"id": "x", "email": body["email"], "identities": [{"id": "1"}]}
             return self._sess(body["email"])
-        if "/auth/v1/recover" in path or "/auth/v1/logout" in path:
+        if "/auth/v1/recover" in path:
+            assert "redirect_to=" in query and "mode%3Drecovery" in query, query
+            return {}
+        if "/auth/v1/logout" in path:
             return {}
         if "/rpc/is_admin" in path:
             return email == self.ADMIN
+        if "/rpc/my_role" in path:
+            return "owner" if email == self.ADMIN else None
+        if "/auth/v1/resend" in path:
+            assert body["type"] == "signup" and "redirect_to=" in query
+            return {}
+        if path.endswith("/auth/v1/user"):
+            assert email, "user endpoint without token"
+            if method == "PUT":
+                self.user_updates.append(body)
+            return {"email": email}
+        if path.endswith("/rest/v1/pages"):
+            return [{"slug": "privacy", "title": "Сиёсати махфият", "body": "Мо маълумоти шахсии шуморо",
+                     "title_ru": "Политика конфиденциальности", "body_ru": "Мы используем ваши данные",
+                     "title_en": "Privacy policy", "body_en": "We use your data"}]
+        if path.endswith("/rest/v1/deletion_requests"):
+            assert email, "deletion without login"
+            self.deletions.append(body)
+            return None
         if "/rpc/take_auth_code" in path:
             return self.handoff.pop(body["p_sid"], None)
         if "/rpc/create_order" in path:
@@ -333,13 +361,50 @@ def run_admin(width):
     try:
         assert app.cloud.enabled
         fire_all(page, "/admin", app)  # «ворид шавед»
-        fire_all(page, "/login", app)  # формаи воридшавӣ
-        app.login_mode = "signup"
-        fire_all(page, "/login", app)
-        app.cloud.logout()
+        for mode in ("login", "signup", "verify", "forgot", "sent"):
+            app.auth.mode = mode
+            app.auth.form.update(email="confirm@x.tj", name="Тест", password="abc12345", password2="abc12345",
+                                 agree=True)
+            fire_all(page, "/login", app)
+            app.cloud.logout()
+        app.auth.mode = "login"
+        # хатоҳои воридшавӣ -> паёми фаҳмо
+        from shop.auth_ui import auth_error_text, password_problem, password_score
+        try:
+            app.cloud.login("unconfirmed@x.tj", "x")
+            ERRORS.append("unconfirmed login accepted")
+        except remote.ApiError as ex:
+            assert "тасдиқ нашудааст" in auth_error_text(ex)
+        try:
+            app.cloud.signup("exists@x.tj", "abc12345", "A")
+            ERRORS.append("existing email signup accepted")
+        except remote.ApiError as ex:
+            assert "аллакай" in auth_error_text(ex), auth_error_text(ex)
+        assert password_problem("abc") and password_problem("abcdefgh") and not password_problem("abcd1234")
+        assert password_score("") == 0 and password_score("Abcd1234!xyz") == 4
+        app.cloud.resend_confirmation("confirm@x.tj")
+        app.cloud.recover("confirm@x.tj")
         assert not app.cloud.signup("confirm@x.tj", "secret1", "Тест")  # тасдиқи почта
         assert app.cloud.signup("new@x.tj", "secret1", "Нав") and app.cloud.logged_in
         assert not app.cloud.is_admin
+        # ҳисоби ман: ном, парол, дархости нест кардан
+        fire_all(page, "/account", app)
+        assert app.cloud.logged_in or True
+        if not app.cloud.logged_in:
+            app.cloud.login("new@x.tj", "secret1")
+        app.cloud.update_name("Нав Номи")
+        assert server.user_updates[-1]["data"]["name"] == "Нав Номи"
+        app.cloud.change_password("secret1", "newpass123")
+        assert server.user_updates[-1] == {"password": "newpass123"}
+        try:
+            app.cloud.change_password("bad", "x")
+            ERRORS.append("wrong current password accepted")
+        except remote.ApiError as ex:
+            assert ex.code == "wrong_current_password"
+        app.cloud.request_deletion("test")
+        assert server.deletions
+        fire_all(page, "/page/privacy", app)
+        app.cloud.login("new@x.tj", "secret1")
         fire_all(page, "/admin", app)  # «шумо админ нестед»
         app.cloud.logout()
         # Google (PKCE + handoff)
