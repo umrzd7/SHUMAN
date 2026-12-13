@@ -75,9 +75,9 @@ class _AdminCustomersState extends State<AdminCustomers> {
             decoration: const InputDecoration(hintText: 'Ном, почта ё телефон', prefixIcon: Icon(Icons.search_rounded)),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(children: [
+        SizedBox(
+          height: 44,
+          child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
             for (final s in const [('new', 'Навтарин'), ('value', 'Бештар харид'), ('orders', 'Бештар фармоиш')])
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),

@@ -22,12 +22,11 @@ class _SplashGateState extends State<SplashGate> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _in.addStatusListener((s) async {
-      if (s != AnimationStatus.completed || !mounted) return;
-      await Future<void>.delayed(const Duration(milliseconds: 150));
-      if (!mounted) return;
-      await _out.forward();
-      if (mounted) setState(() => _done = true);
+    _in.addStatusListener((s) {
+      if (s == AnimationStatus.completed && mounted) _out.forward();
+    });
+    _out.addStatusListener((s) {
+      if (s == AnimationStatus.completed && mounted) setState(() => _done = true);
     });
   }
 

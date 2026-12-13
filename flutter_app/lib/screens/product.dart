@@ -156,16 +156,18 @@ class _ProductScreenState extends State<ProductScreen> {
                     child: AnimatedContainer(
                       duration: normal,
                       curve: ease,
-                      height: 46,
-                      constraints: const BoxConstraints(minWidth: 54),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      alignment: Alignment.center,
+                      // андозаи тугма аз рӯи матн (на дар тамоми паҳнӣ)
+                      constraints: const BoxConstraints(minWidth: 56, minHeight: 46),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
                       decoration: BoxDecoration(
                         color: z == _size ? C.primary : C.surface,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: z == _size ? C.primary : C.border, width: 1.2),
                       ),
-                      child: Opacity(
+                      child: Center(
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: Opacity(
                         opacity: soldOut(z) ? 0.4 : 1,
                         child: Text(z,
                             style: TextStyle(
@@ -173,6 +175,7 @@ class _ProductScreenState extends State<ProductScreen> {
                               color: z == _size ? C.onPrimary : C.text,
                               decoration: soldOut(z) ? TextDecoration.lineThrough : null,
                             )),
+                        ),
                       ),
                     ),
                   ),

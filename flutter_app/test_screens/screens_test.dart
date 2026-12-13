@@ -197,7 +197,7 @@ final _client = MockClient((r) async {
   var body = _data(path, r);
   if (single && body is List) body = body.isEmpty ? <String, dynamic>{} : body.first;
   return http.Response(jsonEncode(body), 200,
-      headers: {'content-type': 'application/json; charset=utf-8', 'content-range': '0-10/*'});
+      request: r, headers: {'content-type': 'application/json; charset=utf-8', 'content-range': '0-10/*'});
 });
 
 Future<void> _loadFonts() async {

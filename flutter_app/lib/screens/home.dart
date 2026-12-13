@@ -314,11 +314,15 @@ class _HeroState extends State<_Hero> {
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
                         border: Border.all(color: C.borderFocus), borderRadius: BorderRadius.circular(6)),
-                    child: Text(tr(s.badge).toUpperCase(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontSize: 10, letterSpacing: 1.4, color: C.primary, fontWeight: FontWeight.w600)),
+                    // матни дароз хурдтар мешавад, на бурида
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(tr(s.badge).toUpperCase(),
+                          maxLines: 1,
+                          style: const TextStyle(
+                              fontSize: 10, letterSpacing: 1.2, color: C.primary, fontWeight: FontWeight.w600)),
+                    ),
                   ),
                 const SizedBox(height: 10),
                 Text(tr(s.title), maxLines: 3, overflow: TextOverflow.ellipsis, style: serifStyle(28, height: 1.05)),
