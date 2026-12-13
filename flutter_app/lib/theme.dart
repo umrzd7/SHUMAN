@@ -102,7 +102,7 @@ ThemeData appTheme() {
     bottomSheetTheme: const BottomSheetThemeData(backgroundColor: C.surface, surfaceTintColor: Colors.transparent),
     // хомӯш/фаъол бояд дар заминаи торик равшан намоён бошад
     switchTheme: SwitchThemeData(
-      thumbColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? C.onPrimary : C.sub),
+      thumbColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? C.text : C.sub),
       trackColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? C.primary : C.surface2),
       trackOutlineColor:
           WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? C.primary : C.borderFocus),

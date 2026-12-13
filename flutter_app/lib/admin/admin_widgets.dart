@@ -263,11 +263,15 @@ class StockTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
+    // сутунҳо ба паҳнои экран мувофиқ мешаванд; танҳо агар андоза хеле зиёд бошад — варақ задан
+    return LayoutBuilder(builder: (context, box) {
+      const nameW = 92.0;
+      final cellW = ((box.maxWidth - nameW) / (sizes.isEmpty ? 1 : sizes.length)).clamp(46.0, 64.0);
+      return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Table(
-        defaultColumnWidth: const FixedColumnWidth(60),
-        columnWidths: const {0: FixedColumnWidth(104)},
+        defaultColumnWidth: FixedColumnWidth(cellW),
+        columnWidths: const {0: FixedColumnWidth(nameW)},
         defaultVerticalAlignment: TableCellVerticalAlignment.middle,
         children: [
           TableRow(children: [
@@ -299,7 +303,8 @@ class StockTable extends StatelessWidget {
             ]),
         ],
       ),
-    );
+      );
+    });
   }
 
   Widget _cell(TextEditingController c) {

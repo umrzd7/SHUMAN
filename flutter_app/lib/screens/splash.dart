@@ -55,7 +55,10 @@ class _SplashGateState extends State<SplashGate> with TickerProviderStateMixin {
           opacity: ReverseAnimation(_out),
           child: ScaleTransition(
             scale: Tween(begin: 1.0, end: 1.04).animate(CurvedAnimation(parent: _out, curve: Curves.easeIn)),
-            child: Container(
+            // Material — то матн услуби дуруст дошта бошад (бе хатҳои зарди «debug»)
+            child: Material(
+              type: MaterialType.transparency,
+              child: Container(
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
@@ -123,6 +126,7 @@ class _SplashGateState extends State<SplashGate> with TickerProviderStateMixin {
                   ]),
                 ),
               ]),
+            ),
             ),
           ),
         ),
