@@ -293,10 +293,10 @@ class _PromoFormState extends State<_PromoForm> {
               }),
               const SizedBox(height: 10),
               Row(children: [
-                Expanded(child: AdminField(_min, 'Фармоиш аз (смн)', number: true, hint: 'ихтиёрӣ')),
+                Expanded(child: AdminField(_min, 'Аз маблағи', number: true, hint: 'смн, ихтиёрӣ')),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: AdminField(_max, 'Ҳадди истифода', number: true, hint: 'беҳудуд',
+                  child: AdminField(_max, 'Чанд бор', number: true, hint: 'беҳудуд',
                       validator: (v) => (v ?? '').trim().isNotEmpty && (int.tryParse(v!.trim()) ?? 0) <= 0 ? 'Аз 1 зиёд' : null),
                 ),
               ]),

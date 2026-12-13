@@ -170,17 +170,23 @@ class _AdminHomeState extends State<AdminHome> {
   }
 
   Widget _periodChips() {
-    return Wrap(spacing: 8, children: [
+    return SizedBox(
+      height: 40,
+      child: ListView(scrollDirection: Axis.horizontal, children: [
       for (final d in const [1, 7, 30, 90, 365])
-        ChoiceChip(
+        Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: ChoiceChip(
           label: Text(switch (d) { 1 => 'Имрӯз', 7 => '7 рӯз', 30 => '30 рӯз', 90 => '3 моҳ', _ => 'Сол' }),
           selected: _days == d,
           onSelected: (_) {
             setState(() => _days = d);
             _load(silent: true);
           },
+          ),
         ),
-    ]);
+      ]),
+    );
   }
 
   Widget _tile(String value, String label, IconData icon, {bool highlight = false, VoidCallback? onTap}) {
@@ -201,7 +207,8 @@ class _AdminHomeState extends State<AdminHome> {
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
-                  child: Text(value, style: serifStyle(26, color: C.primary)),
+                  child: Text(value,
+                      style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: C.primary, height: 1.1)),
                 ),
               ),
               Icon(icon, size: 18, color: highlight ? C.primary : C.muted),

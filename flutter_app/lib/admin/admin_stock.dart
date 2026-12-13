@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models.dart';
@@ -185,25 +184,14 @@ class _AdminStockState extends State<AdminStock> {
         ]),
         const SizedBox(height: 8),
         if (ctrls.isEmpty) const Text('Ранг ё андоза нест — маҳсулотро таҳрир кунед.', style: TextStyle(color: C.sub, fontSize: 12)),
-        for (final c in colors)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Tooltip(
-                  message: Catalog.colorName(c),
-                  child: CircleAvatar(backgroundColor: hexColor(Catalog.colors[c]?.hex ?? '#888888'), radius: 8),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Wrap(spacing: 6, runSpacing: 6, children: [
-                  for (final z in sizes)
-                    if (ctrls['$c|$z'] != null) SizedBox(width: 66, child: _cell(id, z, ctrls['$c|$z']!)),
-                ]),
-              ),
-            ]),
+        if (ctrls.isNotEmpty)
+          StockTable(
+            colors: colors,
+            sizes: sizes,
+            ctrl: (k) => ctrls[k] ?? (ctrls[k] = TextEditingController(text: '0')),
+            colorName: Catalog.colorName,
+            colorOf: (c) => hexColor(Catalog.colors[c]?.hex ?? '#888888'),
+            onChanged: () => setState(() => _dirty.add(id)),
           ),
         AnimatedSize(
           duration: normal,
@@ -216,22 +204,6 @@ class _AdminStockState extends State<AdminStock> {
               : const SizedBox(width: double.infinity),
         ),
       ]),
-    );
-  }
-
-  Widget _cell(String id, String size, TextEditingController c) {
-    final n = _n(c);
-    return TextField(
-      controller: c,
-      keyboardType: TextInputType.number,
-      textAlign: TextAlign.center,
-      inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-      onChanged: (_) => setState(() => _dirty.add(id)),
-      decoration: InputDecoration(
-        labelText: size,
-        isDense: true,
-        fillColor: n == 0 ? C.dangerSoft : (n <= 3 ? C.accentSoft : C.surface),
-      ),
     );
   }
 }

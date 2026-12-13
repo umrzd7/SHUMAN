@@ -100,6 +100,43 @@ ThemeData appTheme() {
       behavior: SnackBarBehavior.floating,
     ),
     bottomSheetTheme: const BottomSheetThemeData(backgroundColor: C.surface, surfaceTintColor: Colors.transparent),
+    // хомӯш/фаъол бояд дар заминаи торик равшан намоён бошад
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? C.onPrimary : C.sub),
+      trackColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? C.primary : C.surface2),
+      trackOutlineColor:
+          WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? C.primary : C.borderFocus),
+    ),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: C.primary,
+      foregroundColor: C.onPrimary,
+      elevation: 2,
+      focusElevation: 2,
+      hoverElevation: 3,
+      highlightElevation: 1,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      extendedTextStyle: const TextStyle(fontFamily: sans, fontWeight: FontWeight.w700, fontSize: 14),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: C.primary,
+        foregroundColor: C.onPrimary,
+        minimumSize: const Size(64, 50),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        textStyle: const TextStyle(fontFamily: sans, fontWeight: FontWeight.w700, fontSize: 14),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: C.primary)),
+    chipTheme: ChipThemeData(
+      backgroundColor: C.surface,
+      selectedColor: C.accentSoft,
+      side: const BorderSide(color: C.border),
+      labelStyle: const TextStyle(fontFamily: sans, color: C.text, fontSize: 13),
+      checkmarkColor: C.primary,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+    ),
+    dialogTheme: const DialogThemeData(backgroundColor: C.surface, surfaceTintColor: Colors.transparent),
+    datePickerTheme: const DatePickerThemeData(backgroundColor: C.surface, surfaceTintColor: Colors.transparent),
   );
 }
 

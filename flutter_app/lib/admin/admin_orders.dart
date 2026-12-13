@@ -169,7 +169,7 @@ class _AdminOrdersState extends State<AdminOrders> {
                                 icon: Icons.expand_more_rounded),
                           );
                         }
-                        return _OrderRow(_rows[i], onChanged: () => _load(silent: true));
+                        return FadeIn(index: i, child: _OrderRow(_rows[i], onChanged: () => _load(silent: true)));
                       },
                     ),
                   ),
@@ -465,7 +465,7 @@ class _AdminOrderDetailsState extends State<AdminOrderDetails> {
             Text(paid ? '✅ Пардохт гирифта шуд: ${money(asInt(o['amount_collected']))} · ${adminDate(o['paid_at'])}' : 'Пардохт ҳоло гирифта нашудааст',
                 style: TextStyle(color: paid ? C.success : C.sub)),
             Row(children: [
-              Expanded(child: AdminField(_amount, 'Маблағи гирифташуда (смн)', number: true, icon: Icons.payments_outlined)),
+              Expanded(child: AdminField(_amount, 'Маблағ, смн', number: true, icon: Icons.payments_outlined)),
               const SizedBox(width: 8),
               SizedBox(
                 height: 54,

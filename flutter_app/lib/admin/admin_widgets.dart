@@ -240,3 +240,88 @@ class Debounce {
 
   void cancel() => _t?.cancel();
 }
+
+/// Ҷадвали анбор: сатр — ранг, сутун — андоза. Хонаҳо: 0 — сурх, 1–3 — қаҳваранг.
+class StockTable extends StatelessWidget {
+  final List<String> colors;
+  final List<String> sizes;
+  final TextEditingController Function(String key) ctrl;
+  final VoidCallback onChanged;
+  final void Function(String color)? onFillColor;
+  final String Function(String color) colorName;
+  final Color Function(String color) colorOf;
+  const StockTable({
+    super.key,
+    required this.colors,
+    required this.sizes,
+    required this.ctrl,
+    required this.onChanged,
+    required this.colorName,
+    required this.colorOf,
+    this.onFillColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Table(
+        defaultColumnWidth: const FixedColumnWidth(60),
+        columnWidths: const {0: FixedColumnWidth(104)},
+        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+        children: [
+          TableRow(children: [
+            const SizedBox(height: 26),
+            for (final z in sizes)
+              Center(child: Text(z, style: const TextStyle(color: C.sub, fontSize: 12, fontWeight: FontWeight.w700))),
+          ]),
+          for (final c in colors)
+            TableRow(children: [
+              InkWell(
+                onTap: onFillColor == null ? null : () => onFillColor!(c),
+                borderRadius: BorderRadius.circular(6),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(children: [
+                    Container(
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(color: colorOf(c), shape: BoxShape.circle, border: Border.all(color: C.borderFocus)),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(colorName(c), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+                    ),
+                  ]),
+                ),
+              ),
+              for (final z in sizes) Padding(padding: const EdgeInsets.all(3), child: _cell(ctrl('$c|$z'))),
+            ]),
+        ],
+      ),
+    );
+  }
+
+  Widget _cell(TextEditingController c) {
+    final n = int.tryParse(c.text.trim()) ?? 0;
+    final bg = n == 0 ? C.dangerSoft : (n <= 3 ? C.accentSoft : C.surface);
+    final line = n == 0 ? C.danger.withValues(alpha: 0.5) : (n <= 3 ? C.borderFocus : C.border);
+    return SizedBox(
+      height: 42,
+      child: TextField(
+        controller: c,
+        keyboardType: TextInputType.number,
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(5)],
+        onChanged: (_) => onChanged(),
+        decoration: InputDecoration(
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(vertical: 11),
+          fillColor: bg,
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: line)),
+        ),
+      ),
+    );
+  }
+}

@@ -143,7 +143,13 @@ class _AdminBannersState extends State<AdminBanners> {
       Row(children: [
         Pill(st, color: isLive ? C.success : C.muted, filled: isLive),
         const SizedBox(width: 6),
-        Text('👁 ${asInt(b['impressions'])} · 👆 ${asInt(b['clicks'])}', style: const TextStyle(color: C.sub, fontSize: 11)),
+        const Icon(Icons.visibility_outlined, size: 14, color: C.sub),
+        const SizedBox(width: 3),
+        Text('${asInt(b['impressions'])}', style: const TextStyle(color: C.sub, fontSize: 12)),
+        const SizedBox(width: 10),
+        const Icon(Icons.touch_app_outlined, size: 14, color: C.sub),
+        const SizedBox(width: 3),
+        Text('${asInt(b['clicks'])}', style: const TextStyle(color: C.sub, fontSize: 12)),
         const Spacer(),
         IconButton(
           visualDensity: VisualDensity.compact,

@@ -12,19 +12,20 @@ import 'admin_widgets.dart';
 SupabaseClient get _db => Supabase.instance.client;
 
 /// (калид, номи майдон, иконка, бисёрсатр, рақам/телефон, нишон додан/пинҳон)
+/// (калид, ном, иконка, тугмаи пинҳон, намуна)
 const _contact = [
-  ('whatsapp', 'WhatsApp (рақам бо 992, масалан 992901234567)', Icons.chat_outlined, true),
-  ('phone', 'Телефон барои занг', Icons.phone_outlined, true),
-  ('telegram', 'Telegram (номи корбар бе @)', Icons.send_outlined, true),
-  ('instagram', 'Instagram (номи саҳифа бе @)', Icons.camera_alt_outlined, true),
-  ('email', 'Почтаи электронӣ', Icons.alternate_email, true),
-  ('website', 'Сайт (https://…)', Icons.language, true),
-  ('address', 'Суроғаи мағоза', Icons.place_outlined, true),
-  ('work_hours', 'Вақти корӣ', Icons.schedule, false),
+  ('whatsapp', 'WhatsApp', Icons.chat_outlined, true, '992901234567'),
+  ('phone', 'Телефон', Icons.phone_outlined, true, '+992 90 123 45 67'),
+  ('telegram', 'Telegram', Icons.send_outlined, true, 'shuman_tj (бе @)'),
+  ('instagram', 'Instagram', Icons.camera_alt_outlined, true, 'shuman.tj (бе @)'),
+  ('email', 'Почта', Icons.alternate_email, true, 'info@shuman.tj'),
+  ('website', 'Сайт', Icons.language, true, 'https://…'),
+  ('address', 'Суроға', Icons.place_outlined, true, 'Душанбе, …'),
+  ('work_hours', 'Вақти корӣ', Icons.schedule, false, 'Ҳар рӯз 09:00 – 21:00'),
 ];
 const _hero = [
-  ('hero_badge', 'Тамға (масалан, КОЛЛЕКСИЯИ ЗИМИСТОН)', false),
-  ('hero_title', 'Сарлавҳа (сатри нав — Enter)', true),
+  ('hero_badge', 'Тамға', false),
+  ('hero_title', 'Сарлавҳа', true),
   ('hero_subtitle', 'Матн', true),
   ('about_text', 'Дар бораи мо', true),
 ];
@@ -134,8 +135,7 @@ class _AdminSettingsState extends State<AdminSettings> {
             for (final f in _contact)
               Row(children: [
                 Expanded(
-                  child: AdminField(_c[f.$1]!, f.$2, icon: f.$3,
-                      number: false, hint: f.$1 == 'whatsapp' ? '992901234567' : null),
+                  child: AdminField(_c[f.$1]!, f.$2, icon: f.$3, hint: f.$5),
                 ),
                 if (f.$4)
                   Switch(

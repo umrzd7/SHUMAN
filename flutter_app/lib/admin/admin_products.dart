@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -134,7 +133,7 @@ class _AdminProductsState extends State<AdminProducts> {
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
                       itemCount: list.length,
                       separatorBuilder: (_, __) => const SizedBox(height: 8),
-                      itemBuilder: (_, i) => _row(list[i]),
+                      itemBuilder: (_, i) => FadeIn(index: i, child: _row(list[i])),
                     ),
             ),
           ),
@@ -657,35 +656,28 @@ class _ProductEditorState extends State<ProductEditor> {
     if (_colors.isEmpty || _sizes.isEmpty) {
       return const Text('Аввал ранг ва андоза интихоб кунед.', style: TextStyle(color: C.sub));
     }
-    return Column(children: [
-      for (final c in _colors)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              CircleAvatar(backgroundColor: hexColor(Catalog.colors[c]?.hex ?? '#888888'), radius: 7),
-              const SizedBox(width: 8),
-              Text(Catalog.colorName(c), style: const TextStyle(fontWeight: FontWeight.w600)),
-              const Spacer(),
-              TextButton(
-                onPressed: () async {
-                  final v = await _askNumber('Ҳамаи андозаҳои «${Catalog.colorName(c)}»');
-                  if (v == null) return;
-                  setState(() {
-                    for (final z in _sizes) {
-                      _ctrl('$c|$z').text = '$v';
-                    }
-                    _dirty = true;
-                  });
-                },
-                child: const Text('ҳамааш =', style: TextStyle(fontSize: 12)),
-              ),
-            ]),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final z in _sizes) SizedBox(width: 76, child: _StockCell(label: z, controller: _ctrl('$c|$z'), onChanged: () => setState(() => _dirty = true))),
-            ]),
-          ]),
-        ),
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      StockTable(
+        colors: _colors,
+        sizes: _sizes,
+        ctrl: _ctrl,
+        colorName: Catalog.colorName,
+        colorOf: (c) => hexColor(Catalog.colors[c]?.hex ?? '#888888'),
+        onChanged: () => setState(() => _dirty = true),
+        onFillColor: (c) async {
+          final v = await _askNumber('Ҳамаи андозаҳои «${Catalog.colorName(c)}»');
+          if (v == null) return;
+          setState(() {
+            for (final z in _sizes) {
+              _ctrl('$c|$z').text = '$v';
+            }
+            _dirty = true;
+          });
+        },
+      ),
+      const SizedBox(height: 6),
+      const Text('Ба номи ранг ламс кунед — ҳамаи андозаҳоро якбора пур мекунад.',
+          style: TextStyle(color: C.muted, fontSize: 11)),
     ]);
   }
 
@@ -705,30 +697,5 @@ class _ProductEditorState extends State<ProductEditor> {
     );
     c.dispose();
     return r?.clamp(0, 100000);
-  }
-}
-
-/// Як хонаи анбор: андоза ва миқдор.
-class _StockCell extends StatelessWidget {
-  final String label;
-  final TextEditingController controller;
-  final VoidCallback onChanged;
-  const _StockCell({required this.label, required this.controller, required this.onChanged});
-
-  @override
-  Widget build(BuildContext context) {
-    final n = int.tryParse(controller.text) ?? 0;
-    return TextField(
-      controller: controller,
-      keyboardType: TextInputType.number,
-      inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-      textAlign: TextAlign.center,
-      onChanged: (_) => onChanged(),
-      decoration: InputDecoration(
-        labelText: label,
-        isDense: true,
-        fillColor: n == 0 ? C.dangerSoft : (n <= 3 ? C.accentSoft : C.surface),
-      ),
-    );
   }
 }

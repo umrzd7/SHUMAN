@@ -108,7 +108,7 @@ class _AdminErrorsState extends State<AdminErrors> {
                             style: const TextStyle(color: C.sub, fontSize: 11)),
                         const SizedBox(height: 6),
                         Text('${r['message']}', maxLines: 8, overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 12, fontFamily: 'monospace', color: C.text)),
+                            style: const TextStyle(fontSize: 12, color: C.text)),
                       ]),
                     );
                   },
