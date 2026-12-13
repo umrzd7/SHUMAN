@@ -189,6 +189,12 @@ class Store extends ChangeNotifier {
 
   String setting(String k) => '${settings[k] ?? ''}'.trim();
 
+  /// Тамос нишон дода шавад? (холӣ набошад ва админ онро пинҳон накарда бошад)
+  bool showContact(String k) {
+    final on = settings['${k}_enabled'];
+    return setting(k).isNotEmpty && on != false && on != 'false';
+  }
+
   // ------------------------------------------------------------------ забон
   Future<void> setLang(String code) async {
     I18n.setLang(code);

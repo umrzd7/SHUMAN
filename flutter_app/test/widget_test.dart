@@ -108,7 +108,12 @@ void main() {
         return ru != t || en != t;
       }
 
-      for (final f in Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'))) {
+      // панели админ танҳо барои соҳиби мағоза аст ва бо тоҷикӣ навишта шудааст
+      bool isAdmin(File f) => f.path.replaceAll(r'\\', '/').contains('/admin/');
+      for (final f in Directory('lib')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.dart') && !isAdmin(f))) {
         final src = f.readAsStringSync().replaceAll(RegExp(r'^\s*//.*$', multiLine: true), '');
         // сатрҳои пайваста ('...' '...') як матн ҳастанд
         final joined = src.replaceAll(RegExp(r"'\s*\n\s*'"), '');

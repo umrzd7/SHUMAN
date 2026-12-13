@@ -9,7 +9,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
-from shop import config, data, i18n_data  # noqa: E402
+from shop import banners, config, data, i18n_data  # noqa: E402
 
 OUT = os.path.join(ROOT, "flutter_app", "assets", "data")
 os.makedirs(OUT, exist_ok=True)
@@ -30,5 +30,15 @@ dump("catalog.json", {
     "size_pants": data.SIZE_GUIDE_PANTS,
     "zones": config.DELIVERY_ZONES,
     "settings": config.current_settings(),
+})
+dump("banners.json", {
+    "styles": banners.STYLES,
+    "groups": [list(g) for g in banners.GROUPS],
+    "templates": [{
+        "id": t["id"], "group": t["group"], "style": t["style"], "icon": t["icon"], "target": t["target"],
+        "window": [list(w) for w in t["window"]] if t.get("window") else None,
+        "tg": list(t["tg"]), "ru": list(t["ru"]), "en": list(t["en"]),
+    } for t in banners.TEMPLATES],
+    "settings_fields": [[k, label, kind] for k, _a, label, kind in config.SETTINGS_FIELDS],
 })
 print("ok", sorted(os.listdir(OUT)))

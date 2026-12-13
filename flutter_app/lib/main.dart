@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'banner_kit.dart';
 import 'config.dart';
 import 'i18n.dart';
 import 'models.dart';
@@ -28,7 +29,7 @@ Future<void> main() async {
     systemNavigationBarColor: C.bg,
     systemNavigationBarIconBrightness: Brightness.light,
   ));
-  await Future.wait([I18n.load(), Catalog.load()]);
+  await Future.wait([I18n.load(), Catalog.load(), BannerKit.load()]);
   await Supabase.initialize(
     url: AppConfig.supabaseUrl,
     anonKey: AppConfig.supabaseKey,

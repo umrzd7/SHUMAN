@@ -78,20 +78,23 @@ class ContactsScreen extends StatelessWidget {
     final s = context.watch<Store>();
     void open(String url) => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
     final rows = <Widget>[
-      if (s.setting('phone').isNotEmpty)
+      if (s.showContact('phone'))
         _row(Icons.phone_outlined, 'Занг задан', s.setting('phone'), () => open('tel:${s.setting('phone').replaceAll(' ', '')}')),
-      if (s.setting('whatsapp').isNotEmpty)
+      if (s.showContact('whatsapp'))
         _row(Icons.chat_outlined, 'WhatsApp', '+${s.setting('whatsapp')}', () => open('https://wa.me/${s.setting('whatsapp')}')),
-      if (s.setting('telegram').isNotEmpty)
+      if (s.showContact('telegram'))
         _row(Icons.send_outlined, 'Telegram', '@${s.setting('telegram')}', () => open('https://t.me/${s.setting('telegram')}')),
-      if (s.setting('instagram').isNotEmpty)
+      if (s.showContact('instagram'))
         _row(Icons.camera_alt_outlined, 'Instagram', '@${s.setting('instagram')}',
             () => open('https://instagram.com/${s.setting('instagram')}')),
-      if (s.setting('email').isNotEmpty)
+      if (s.showContact('email'))
         _row(Icons.alternate_email, 'Почта', s.setting('email'), () => open('mailto:${s.setting('email')}')),
+      if (s.showContact('website'))
+        _row(Icons.language, 'Сайт', s.setting('website'),
+            () => open(s.setting('website').startsWith('http') ? s.setting('website') : 'https://${s.setting('website')}')),
       _row(Icons.chat_bubble_outline_rounded, 'Чат бо SHUMAN', tr('Дар дохили барнома'),
           () => Navigator.pushNamed(context, '/chat')),
-      _row(Icons.place_outlined, s.setting('address').isEmpty ? 'Душанбе' : s.setting('address'),
+      _row(Icons.place_outlined, s.showContact('address') ? s.setting('address') : 'Душанбе',
           s.setting('work_hours').isEmpty ? '' : '${tr('Вақти корӣ')}: ${tr(s.setting('work_hours'))}', null),
     ];
     return Scaffold(

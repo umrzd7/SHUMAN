@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../admin/admin_home.dart';
 import '../config.dart';
 import '../i18n.dart';
 import '../store.dart';
@@ -67,9 +68,9 @@ class ProfileTab extends StatelessWidget {
             Navigator.pushNamed(context, '/account');
           }
         }),
-        if (s.role.isNotEmpty)
-          _row(context, Icons.admin_panel_settings_outlined, 'Панели админ',
-              'Ҳоло дар барномаи Windows ё версияи пешина', null),
+        if (isAdminRole(s.role))
+          _row(context, Icons.admin_panel_settings_outlined, 'Панели админ', 'Фармоишҳо, маҳсулот, анбор, чатҳо',
+              () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminHome()))),
       ]),
       _group('Барнома', [
         _row(context, Icons.language_rounded, 'Забон', I18n.langs.firstWhere((l) => l.$1 == I18n.lang).$2,

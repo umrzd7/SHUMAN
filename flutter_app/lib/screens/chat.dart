@@ -271,7 +271,7 @@ class _ChatScreenState extends State<ChatScreen> {
             if ('${m['image_url'] ?? ''}'.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
-                child: _ChatPhoto(path: '${m['image_url']}'),
+                child: ChatPhoto(path: '${m['image_url']}'),
               ),
             if ('${m['body'] ?? ''}'.isNotEmpty) Text('${m['body']}', style: const TextStyle(fontSize: 15, height: 1.35)),
             const SizedBox(height: 4),
@@ -291,24 +291,24 @@ class _ChatScreenState extends State<ChatScreen> {
 }
 
 /// Акси чат: анбор пинҳон аст, бинобар ин пайванди муваққатӣ (1 соат) гирифта мешавад.
-class _ChatPhoto extends StatefulWidget {
+class ChatPhoto extends StatefulWidget {
   final String path;
-  const _ChatPhoto({required this.path});
+  const ChatPhoto({super.key, required this.path});
 
   static final Map<String, (String, DateTime)> _urls = {}; // пайванд + вақти гирифтан
 
   @override
-  State<_ChatPhoto> createState() => _ChatPhotoState();
+  State<ChatPhoto> createState() => ChatPhotoState();
 }
 
-class _ChatPhotoState extends State<_ChatPhoto> {
+class ChatPhotoState extends State<ChatPhoto> {
   String? _url;
   bool _failed = false;
 
   @override
   void initState() {
     super.initState();
-    final c = _ChatPhoto._urls[widget.path];
+    final c = ChatPhoto._urls[widget.path];
     if (c != null && DateTime.now().difference(c.$2) < const Duration(minutes: 50)) {
       _url = c.$1;
     } else {
@@ -319,7 +319,7 @@ class _ChatPhotoState extends State<_ChatPhoto> {
   Future<void> _load() async {
     try {
       final u = await db.storage.from('chat').createSignedUrl(widget.path, 3600);
-      _ChatPhoto._urls[widget.path] = (u, DateTime.now());
+      ChatPhoto._urls[widget.path] = (u, DateTime.now());
       if (mounted) setState(() => _url = u);
     } catch (_) {
       if (mounted) setState(() => _failed = true);

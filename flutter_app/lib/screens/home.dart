@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../banner_kit.dart';
 import '../i18n.dart';
 import '../models.dart';
 import '../store.dart';
@@ -68,6 +69,7 @@ class HomeTab extends StatelessWidget {
         sub: loc(b, 'subtitle'),
         cta: loc(b, 'cta').isNotEmpty ? loc(b, 'cta') : (loc(b, 'cta_label').isNotEmpty ? loc(b, 'cta_label') : 'Дидан'),
         image: '${b['image_url'] ?? ''}',
+        colors: BannerKit.styles['${b['style'] ?? ''}'],
         product: s.products.isEmpty ? null : s.products[out.length % s.products.length],
         onTap: () {
           if (target == 'sale') {
@@ -169,6 +171,7 @@ class _RoundIcon extends StatelessWidget {
 
 class _Slide {
   final String badge, title, sub, cta, image;
+  final List<Color>? colors; // ранги баннери админ (Наврӯз — заъфаронӣ ва ғ.)
   final Product? product;
   final VoidCallback onTap;
   _Slide({
@@ -177,6 +180,7 @@ class _Slide {
     required this.sub,
     required this.cta,
     this.image = '',
+    this.colors,
     this.product,
     required this.onTap,
   });
@@ -251,7 +255,7 @@ class _HeroState extends State<_Hero> {
   }
 
   Widget _slide(_Slide s, int i) {
-    final g = heroGradients[i % heroGradients.length];
+    final g = s.colors ?? heroGradients[i % heroGradients.length];
     final img = s.image.isNotEmpty ? s.image : s.product?.image();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18),
