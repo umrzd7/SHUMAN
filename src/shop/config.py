@@ -19,7 +19,7 @@ SAADI_URL = ""             # масалан "https://cloud.shuman.tj" (бояд 
 SAADI_PROJECT_ID = ""      # ID-и лоиҳа дар SAADI CLOUD
 SAADI_BUCKET = "shuman-products"   # bucket-и public
 
-APP_VERSION = "2.8.0"  # ҳамон версия дар pyproject.toml
+APP_VERSION = "2.8.1"  # ҳамон версия дар pyproject.toml
 BRAND = "SHUMAN"
 TAGLINE = "Либоси мардона"
 CURRENCY = "смн"

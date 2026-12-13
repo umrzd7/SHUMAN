@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+import threading
 import time
 import urllib.parse
 
@@ -109,6 +110,26 @@ class ShumanApp:
         lang = self._pref("lang", "tg")
         i18n.set_lang(lang if isinstance(lang, str) else "tg")
         i18n.install(page)
+        # Як қулф барои ҳамаи навсозиҳои экран: сохтани экран (route_change) ва навсозиҳо аз ҷараёнҳои дигар
+        # (аниматсияҳо, заминаи шабака) ҳеҷ гоҳ ҳамзамон иҷро намешаванд — вагарна дарахти идораҳои Flet вайрон
+        # мешавад (AssertionError) ва барнома «мечаспад».
+        self.ui_lock = threading.RLock()
+        _upd = page.update
+
+        def locked_update(*controls):
+            with self.ui_lock:
+                try:
+                    return _upd(*controls)
+                except AssertionError as ex:  # идораи аллакай хориҷшуда — навсозии пурра
+                    self.report("update", ex)
+                    if controls:
+                        return _upd()
+                    raise
+
+        try:
+            page.update = locked_update
+        except Exception:  # noqa: BLE001
+            pass
         self.cloud = Cloud(page, self.store, self.kv)
         self.admin = AdminPanel(self)
         self.auth = AuthScreens(self)
@@ -448,6 +469,10 @@ class ShumanApp:
 
     # ----------------------------------------------------------------- router
     def route_change(self, e):
+        with self.ui_lock:
+            self._route_change()
+
+    def _route_change(self):
         route = self.page.route or "/"
         path = route.split("?")[0]
         self._last_width = self.width
