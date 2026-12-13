@@ -1,4 +1,4 @@
-name: SHUMAN 3 (Flutter) — APK
+name: SHUMAN 3 — APK ва Windows
 
 on:
   push:
@@ -71,15 +71,65 @@ jobs:
         with:
           name: SHUMAN-3-apk
           path: flutter_app/out/*.apk
+
+  windows:
+    name: Windows (Flutter)
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Платформаи Windows
+        run: |
+          flutter create --org tj.shuman --project-name shuman --platforms windows .
+          python ../tools/flutter_platform.py .
+      - name: Тарҷумаҳо
+        run: python ../tools/export_flutter_data.py
+      - run: flutter pub get
+      - name: Иконка
+        run: dart run flutter_launcher_icons -f flutter_launcher_icons_windows.yaml
+      - name: flutter build windows
+        run: flutter build windows --release --build-number ${{ github.run_number }} --build-name 3.0.${{ github.run_number }}
+      - name: Бастабандӣ
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath out\SHUMAN-3-windows.zip -Force
+          Get-Item out\SHUMAN-3-windows.zip | Format-List Name, Length
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SHUMAN-3-windows
+          path: flutter_app/out/SHUMAN-3-windows.zip
+
+  release:
+    name: Release (барои скачать)
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - run: ls -la dist
       - uses: softprops/action-gh-release@v3
         with:
-          tag_name: flutter-v3.0.${{ github.run_number }}
-          name: SHUMAN 3 (Flutter, бета) · 3.0.${{ github.run_number }}
-          prerelease: true
-          make_latest: false
+          tag_name: v3.0.${{ github.run_number }}
+          name: SHUMAN 3.0.${{ github.run_number }}
+          prerelease: false
+          make_latest: true
           body: |
-            **SHUMAN 3 — барномаи нав дар Flutter (бета)**
-            - 📱 `SHUMAN-3.apk` — барои ҳамаи телефонҳои муосир (2017+). Тез, бе Python.
-            - 📱 `SHUMAN-3-old-phones.apk` — танҳо агар якумӣ насб нашавад (телефонҳои хеле кӯҳна).
-            Бо барномаи кӯҳна якҷо насб мешавад (`tj.shuman.app`).
-          files: flutter_app/out/*.apk
+            **SHUMAN — мағозаи либоси мардона**
+
+            📱 **Android:** `SHUMAN-3.apk` — барои ҳамаи телефонҳои муосир. Агар насб нашавад — `SHUMAN-3-old-phones.apk`.
+            💻 **Windows:** `SHUMAN-3-windows.zip` — кушоед ва `shuman.exe`-ро иҷро кунед.
+
+            Навсозӣ болои версияи пешина насб мешавад (нест кардан лозим нест).
+          files: |
+            dist/SHUMAN-3.apk
+            dist/SHUMAN-3-old-phones.apk
+            dist/SHUMAN-3-windows.zip

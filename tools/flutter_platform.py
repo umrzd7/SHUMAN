@@ -85,6 +85,18 @@ def gradle_groovy(s):
     return re.sub(r'applicationId\s+"[^"]*"', 'applicationId "tj.shuman.app"', s)
 
 
+def win_main(s):
+    return s.replace('L"shuman"', 'L"SHUMAN"')
+
+
+def win_rc(s):
+    for k in ("FileDescription", "InternalName", "ProductName"):
+        s = re.sub(r'(VALUE "%s", )"[^"]*"' % k, r'\1"SHUMAN"', s)
+    return s
+
+
 patch(os.path.join(APP, "src", "main", "AndroidManifest.xml"), manifest)
+patch(os.path.join(ROOT, "windows", "runner", "main.cpp"), win_main)
+patch(os.path.join(ROOT, "windows", "runner", "Runner.rc"), win_rc)
 patch(os.path.join(APP, "build.gradle.kts"), gradle_kts)
 patch(os.path.join(APP, "build.gradle"), gradle_groovy)

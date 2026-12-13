@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -128,6 +129,9 @@ class _LoginScreenState extends State<LoginScreen> {
     });
   }
 
+  static bool get _googleSupported =>
+      !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
+
   Future<void> _google() async {
     await _run(() async {
       await db.auth.signInWithOAuth(
@@ -189,7 +193,8 @@ class _LoginScreenState extends State<LoginScreen> {
         if (_mode == 'sent')
           PrimaryButton('Ворид шудан', () => setState(() => _mode = 'login'))
         else ...[
-          if (_mode == 'login' || _mode == 'signup') ...[
+          // Google: дар телефон (бозгашт тавассути tj.shuman.app://). Дар Windows — танҳо почта.
+          if ((_mode == 'login' || _mode == 'signup') && _googleSupported) ...[
             GhostButton('Идома бо Google', _busy ? null : _google, icon: Icons.g_mobiledata_rounded),
             const SizedBox(height: 14),
             Row(children: [

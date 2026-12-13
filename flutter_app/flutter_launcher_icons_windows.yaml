@@ -1,0 +1,9 @@
+# Иконкаи барнома барои Windows (дар GitHub: dart run flutter_launcher_icons -f flutter_launcher_icons_windows.yaml)
+flutter_launcher_icons:
+  android: false
+  ios: false
+  image_path: "assets/images/icon.png"
+  windows:
+    generate: true
+    image_path: "assets/images/icon.png"
+    icon_size: 256

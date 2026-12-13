@@ -1,4 +1,4 @@
-name: SHUMAN — сохтани APK, EXE ва Веб
+name: SHUMAN (Python, кӯҳна) — сайт ва APK бо дархост
 
 on:
   push:
@@ -54,6 +54,8 @@ jobs:
   apk:
     name: Android APK
     needs: test
+    # барномаи кӯҳна: танҳо бо дастӣ (Actions → Run workflow). Барномаи асосӣ — SHUMAN 3 (flutter.yml)
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -118,6 +120,8 @@ jobs:
   windows:
     name: Windows EXE
     needs: test
+    # барномаи кӯҳна: танҳо бо дастӣ (Actions → Run workflow). Барномаи асосӣ — SHUMAN 3 (flutter.yml)
+    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-2022  # Flutter 3.29 ба Visual Studio 2022 ниёз дорад
     steps:
       - uses: actions/checkout@v7
@@ -183,6 +187,8 @@ jobs:
   release:
     name: Release (барои скачать)
     needs: [test, apk, windows]
+    # барномаи кӯҳна: танҳо бо дастӣ (Actions → Run workflow). Барномаи асосӣ — SHUMAN 3 (flutter.yml)
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
@@ -192,11 +198,12 @@ jobs:
       - run: ls -la dist
       - uses: softprops/action-gh-release@v3
         with:
-          tag_name: v${{ needs.test.outputs.ver }}.${{ github.run_number }}
-          name: SHUMAN v${{ needs.test.outputs.ver }}.${{ github.run_number }}
-          make_latest: true
+          tag_name: py-v${{ needs.test.outputs.ver }}.${{ github.run_number }}
+          name: SHUMAN (кӯҳна, Python) ${{ needs.test.outputs.ver }}.${{ github.run_number }}
+          prerelease: true
+          make_latest: false
           body: |
-            **SHUMAN — мағозаи либоси мардона**
+            **Барномаи кӯҳна (Python).** Барномаи асосӣ — SHUMAN 3, онро дар «Latest release» гиред.
 
             - 📱 `SHUMAN.apk` — барои Android (насб кунед)
             - 💻 `SHUMAN-windows.zip` — барои Windows (кушоед ва `shuman.exe`-ро иҷро кунед)
