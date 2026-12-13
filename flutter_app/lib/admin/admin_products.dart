@@ -543,8 +543,7 @@ class _ProductEditorState extends State<ProductEditor> {
         child: ReorderableListView(
           scrollDirection: Axis.horizontal,
           buildDefaultDragHandles: true,
-          onReorder: (a, b) => setState(() {
-            if (b > a) b--;
+          onReorderItem: (a, b) => setState(() {
             final x = _images.removeAt(a);
             _images.insert(b, x);
             _dirty = true;
