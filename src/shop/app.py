@@ -50,6 +50,14 @@ def filled(value):
     return bool(str(value or "").strip())
 
 
+class TabBox(ft.Container):
+    """Ҷадвали нигоҳдошташуда. Вақте пинҳон аст, Flet ҳангоми навсозӣ ба дохили он намедарояд
+    (танҳо `visible`-ро мефиристад) — ҳар ламс танҳо ҷадвали намоёнро месанҷад, на ҳамаи 5-ро."""
+
+    def is_isolated(self):
+        return not self.visible
+
+
 # Саҳифаҳои ҳуқуқӣ — фавран (бе интернет ҳам); нусхаи нав аз сервер дар замина меояд.
 DEFAULT_PAGES = {
     "privacy": {"title": "Сиёсати махфият",
@@ -261,7 +269,10 @@ class ShumanApp:
             self.toast("Пайвандро кушода натавонистам", C.DANGER)
 
     def go(self, route):
-        self.page.go(route)
+        """Гузариш бо ЯК навсозӣ. `page.go`-и Flet route_change-ро дар ҷараёни дигар оғоз мекунад ва ҳамзамон
+        навсозии пурраи дуюм месозад — ин ҳам сусттар аст ва ҳам дарахти идораҳоро вайрон мекард."""
+        self.page.route = route  # бо навсозии route_change ба клиент меравад (URL / тугмаи «бозгашт»)
+        self.route_change(None)
 
     def back(self, e=None):
         if len(self.page.views) > 1:
@@ -469,7 +480,11 @@ class ShumanApp:
 
     # ----------------------------------------------------------------- router
     def route_change(self, e):
+        # Клиент route-и навро, ки худи мо гузоштем, бармегардонад — дубора сохтан лозим нест.
+        if e is not None and (getattr(e, "route", None) or self.page.route) == getattr(self, "_handled_route", None):
+            return
         with self.ui_lock:
+            self._handled_route = self.page.route
             self._route_change()
 
     def _route_change(self):
@@ -591,8 +606,8 @@ class ShumanApp:
                         "/favorites": self.favorites, "/profile": self.profile}
             self._building_tab = True
             try:
-                tab = ft.Container(builders[path](), alignment=ft.alignment.top_center, left=0, right=0, top=0,
-                                   bottom=0, key=f"tab{path}")
+                tab = TabBox(builders[path](), alignment=ft.alignment.top_center, left=0, right=0, top=0,
+                             bottom=0, key=f"tab{path}")
             finally:
                 self._building_tab = False
             old = self._tabs.get(path)
@@ -602,8 +617,6 @@ class ShumanApp:
                 self.body.controls.append(tab)
             self._tabs[path] = tab
             self._stale.discard(path)
-        elif switched:
-            self.enter(self._tabs[path], kind="fade")  # ҷадвали тайёр — танҳо нарм пайдо мешавад
         for p_, c_ in self._tabs.items():
             c_.visible = p_ == path
         self.shell_tab = path
