@@ -1,0 +1,84 @@
+"""Пас аз `flutter create` танзимоти Android-ро барои SHUMAN мегузорад (ҳам дар GitHub, ҳам дар компютер).
+
+  • applicationId: tj.shuman.app (бо барномаи кӯҳнаи Python якҷо насб мешавад)
+  • иҷозати интернет дар версияи release
+  • бозгашт аз Google: tj.shuman.app://login-callback
+  • номи барнома: SHUMAN
+  • имзо: агар файли android/key.properties бошад (калиди доимӣ)
+"""
+import os
+import re
+import sys
+
+ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "flutter_app")
+APP = os.path.join(ROOT, "android", "app")
+
+
+def patch(path, fn):
+    if not os.path.exists(path):
+        print("skip", path)
+        return
+    with open(path, encoding="utf-8") as f:
+        s = f.read()
+    out = fn(s)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(out)
+    print("patched", os.path.relpath(path, ROOT))
+
+
+def manifest(s):
+    if "android.permission.INTERNET" not in s:
+        s = s.replace("<application", '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
+    s = re.sub(r'android:label="[^"]*"', 'android:label="SHUMAN"', s, count=1)
+    if "login-callback" not in s:
+        intent = '''
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="tj.shuman.app" android:host="login-callback"/>
+            </intent-filter>'''
+        s = s.replace("</activity>", intent + "\n        </activity>", 1)
+    return s
+
+
+SIGN_KTS = '''
+import java.util.Properties
+import java.io.FileInputStream
+
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+}
+'''
+
+
+def gradle_kts(s):
+    s = re.sub(r'applicationId\s*=\s*"[^"]*"', 'applicationId = "tj.shuman.app"', s)
+    if "keystoreProperties" not in s:
+        s = s.replace("android {", SIGN_KTS + "\nandroid {", 1)
+        s = s.replace("    buildTypes {", '''    signingConfigs {
+        if (keystorePropertiesFile.exists()) {
+            create("release") {
+                keyAlias = keystoreProperties["keyAlias"] as String
+                keyPassword = keystoreProperties["keyPassword"] as String
+                storeFile = file(keystoreProperties["storeFile"] as String)
+                storePassword = keystoreProperties["storePassword"] as String
+            }
+        }
+    }
+    buildTypes {''', 1)
+        s = s.replace('signingConfig = signingConfigs.getByName("debug")',
+                      'signingConfig = if (keystorePropertiesFile.exists()) signingConfigs.getByName("release") '
+                      'else signingConfigs.getByName("debug")', 1)
+    return s
+
+
+def gradle_groovy(s):
+    return re.sub(r'applicationId\s+"[^"]*"', 'applicationId "tj.shuman.app"', s)
+
+
+patch(os.path.join(APP, "src", "main", "AndroidManifest.xml"), manifest)
+patch(os.path.join(APP, "build.gradle.kts"), gradle_kts)
+patch(os.path.join(APP, "build.gradle"), gradle_groovy)

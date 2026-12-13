@@ -1,0 +1,480 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
+
+import 'config.dart';
+import 'i18n.dart';
+import 'models.dart';
+
+SupabaseClient get db => Supabase.instance.client;
+
+/// Хатое, ки ба мизоҷ нишон дода мешавад.
+class UserError implements Exception {
+  final String message;
+  UserError(this.message);
+  @override
+  String toString() => message;
+}
+
+/// Ҳолати барнома: каталог, сабад, дӯстдошта, профил, фармоишҳо. Ҳама дар як ҷо.
+class Store extends ChangeNotifier {
+  late SharedPreferences _prefs;
+  final _secure = const FlutterSecureStorage(aOptions: AndroidOptions(encryptedSharedPreferences: true));
+
+  List<Product> products = [];
+  Map<String, Product> byId = {};
+  List<Zone> zones = [];
+  Map<String, dynamic> settings = {};
+  List<Map<String, dynamic>> banners = [];
+  final Map<String, Map<String, int>> _stock = {};
+
+  List<CartItem> cart = [];
+  List<String> favs = [];
+  String promo = '';
+  int promoAmount = 0;
+  int promoSubtotal = -1;
+  Map<String, String> profile = {'name': '', 'phone': '', 'city': '', 'address': ''};
+  List<Order> orders = [];
+  String role = '';
+  int unread = 0;
+  bool loadingOrders = false;
+
+  // навигатсия байни табҳо (Асосӣ, Каталог, Сабад, Дӯстдошта, Профил) ва филтри каталог
+  final tab = ValueNotifier<int>(0);
+  String catCategory = 'all';
+  String catTag = '';
+  String catQuery = '';
+
+  void goTab(int i) => tab.value = i;
+
+  void openCategory(String id, [String tag = '']) {
+    catCategory = id;
+    catTag = tag;
+    catQuery = '';
+    tab.value = 1;
+    notifyListeners();
+  }
+  StreamSubscription<AuthState>? _authSub;
+
+  User? get user => db.auth.currentUser;
+  bool get loggedIn => user != null;
+  bool get verified => user?.emailConfirmedAt != null;
+  String get email => user?.email ?? '';
+  String get displayName {
+    final m = user?.userMetadata ?? {};
+    return (profile['name'] ?? '').isNotEmpty
+        ? profile['name']!
+        : '${m['name'] ?? m['full_name'] ?? ''}'.trim();
+  }
+
+  // ------------------------------------------------------------------ оғоз
+  Future<void> init() async {
+    _prefs = await SharedPreferences.getInstance();
+    I18n.setLang(_prefs.getString('lang') ?? 'tg');
+    _applyProducts(_cachedList('cache.products') ?? Catalog.defaultProducts);
+    _applyZones(_cachedList('cache.zones') ?? Catalog.defaultZones);
+    settings = {...Catalog.defaultSettings, ...?_cachedMap('cache.settings')};
+    banners = _cachedList('cache.banners') ?? [];
+    cart = ((jsonDecode(_prefs.getString('cart') ?? '[]') as List).map(CartItem.fromJson).whereType<CartItem>())
+        .where((i) => byId.containsKey(i.pid))
+        .toList();
+    for (final i in cart) {
+      i.qty = i.qty.clamp(1, AppConfig.maxQty);
+    }
+    favs = List<String>.from(jsonDecode(_prefs.getString('favs') ?? '[]') as List);
+    promo = _prefs.getString('promo') ?? '';
+    try {
+      final p = await _secure.read(key: 'shuman.profile');
+      if (p != null) profile = Map<String, String>.from((jsonDecode(p) as Map).map((k, v) => MapEntry('$k', '$v')));
+    } catch (_) {}
+    if ((profile['city'] ?? '').isEmpty && zones.isNotEmpty) profile['city'] = zones.first.name;
+    _authSub = db.auth.onAuthStateChange.listen((s) {
+      if (s.event == AuthChangeEvent.signedIn) {
+        unawaited(_afterLogin());
+      } else if (s.event == AuthChangeEvent.signedOut) {
+        _clearPrivate();
+      }
+      notifyListeners();
+    });
+    if (loggedIn) unawaited(_afterLogin());
+  }
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    super.dispose();
+  }
+
+  List<Map<String, dynamic>>? _cachedList(String k) {
+    final s = _prefs.getString(k);
+    if (s == null) return null;
+    try {
+      return List<Map<String, dynamic>>.from((jsonDecode(s) as List).map((e) => Map<String, dynamic>.from(e as Map)));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Map<String, dynamic>? _cachedMap(String k) {
+    final s = _prefs.getString(k);
+    if (s == null) return null;
+    try {
+      return Map<String, dynamic>.from(jsonDecode(s) as Map);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _applyProducts(List<Map<String, dynamic>> rows) {
+    final list = rows.map(Product.fromRow).whereType<Product>().toList()..sort((a, b) => a.sort.compareTo(b.sort));
+    if (list.isEmpty) return;
+    products = list;
+    byId = {for (final p in list) p.id: p};
+  }
+
+  void _applyZones(List<Map<String, dynamic>> rows) {
+    final z = rows.map(Zone.fromRow).whereType<Zone>().toList();
+    if (z.isNotEmpty) zones = z;
+  }
+
+  /// Маълумоти витринаро аз сервер мегирад (дар замина).
+  Future<void> sync() async {
+    try {
+      final results = await Future.wait<List<Map<String, dynamic>>>([
+        db.from('settings').select('key,value'),
+        db.from('products').select().eq('active', true).order('sort').order('name'),
+        db.from('delivery_zones').select('name,fee,free_from,active,sort').eq('active', true).order('sort'),
+        db
+            .from('banners')
+            .select()
+            .eq('status', 'published')
+            .eq('active', true)
+            .order('priority')
+            .order('created_at', ascending: false)
+            .limit(20),
+      ]);
+      final s = {for (final r in results[0]) '${r['key']}': r['value']};
+      settings = {...Catalog.defaultSettings, ...s};
+      await _prefs.setString('cache.settings', jsonEncode(settings));
+      if (results[1].isNotEmpty) {
+        _applyProducts(results[1]);
+        await _prefs.setString('cache.products', jsonEncode(results[1]));
+      }
+      if (results[2].isNotEmpty) {
+        _applyZones(results[2]);
+        await _prefs.setString('cache.zones', jsonEncode(results[2]));
+      }
+      final now = DateTime.now().toUtc();
+      banners = results[3].where((b) {
+        final st = DateTime.tryParse('${b['starts_at'] ?? ''}');
+        final en = DateTime.tryParse('${b['ends_at'] ?? ''}');
+        return (st == null || !st.isAfter(now)) && (en == null || en.isAfter(now));
+      }).toList();
+      await _prefs.setString('cache.banners', jsonEncode(banners));
+      cart.removeWhere((i) => !byId.containsKey(i.pid));
+      favs.removeWhere((f) => !byId.containsKey(f));
+      notifyListeners();
+    } catch (e) {
+      debugPrint('sync: $e');
+    }
+  }
+
+  String setting(String k) => '${settings[k] ?? ''}'.trim();
+
+  // ------------------------------------------------------------------ забон
+  Future<void> setLang(String code) async {
+    I18n.setLang(code);
+    await _prefs.setString('lang', I18n.lang);
+    if (loggedIn) {
+      unawaited(db.from('profiles').update({'language': I18n.lang}).eq('id', user!.id).then((_) {}, onError: (_) {}));
+    }
+    notifyListeners();
+  }
+
+  // ------------------------------------------------------------------ дӯстдошта
+  bool isFav(String id) => favs.contains(id);
+  bool toggleFav(String id) {
+    if (!favs.remove(id)) favs.insert(0, id);
+    _prefs.setString('favs', jsonEncode(favs));
+    notifyListeners();
+    return favs.contains(id);
+  }
+
+  // ------------------------------------------------------------------ анбор
+  Map<String, int>? stockOf(String pid) => _stock[pid];
+  Future<void> loadStock(String pid) async {
+    try {
+      final rows = await db.from('product_variants').select('color,size,stock').eq('product_id', pid);
+      _stock[pid] = {for (final r in rows) '${r['color']}|${r['size']}': toInt(r['stock'])};
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  // ------------------------------------------------------------------ сабад
+  int get cartCount => cart.fold(0, (s, i) => s + i.qty);
+  int get subtotal => cart.fold(0, (s, i) => s + (byId[i.pid]?.price ?? 0) * i.qty);
+  int qtyInCart(String p, String c, String s) =>
+      cart.firstWhere((i) => i.same(p, c, s), orElse: () => CartItem(p, c, s, 0)).qty;
+
+  /// Ҳадди аксар 5 дона барои як вариант. Миқдори иловашударо бармегардонад.
+  int addToCart(String pid, String color, String size, int qty) {
+    final existing = cart.where((i) => i.same(pid, color, size)).toList();
+    int added;
+    if (existing.isNotEmpty) {
+      final it = existing.first;
+      added = (it.qty + qty).clamp(0, AppConfig.maxQty) - it.qty;
+      it.qty += added;
+    } else {
+      added = qty.clamp(0, AppConfig.maxQty);
+      if (added > 0) cart.add(CartItem(pid, color, size, added));
+    }
+    _saveCart();
+    return added;
+  }
+
+  void setQty(CartItem item, int q) {
+    if (q <= 0) {
+      cart.remove(item);
+    } else {
+      item.qty = q.clamp(1, AppConfig.maxQty);
+    }
+    _saveCart();
+  }
+
+  void clearCart() {
+    cart = [];
+    promo = '';
+    promoAmount = 0;
+    promoSubtotal = -1;
+    _prefs.remove('promo');
+    _saveCart();
+  }
+
+  void _saveCart() {
+    _prefs.setString('cart', jsonEncode(cart.map((e) => e.toJson()).toList()));
+    notifyListeners();
+  }
+
+  // ------------------------------------------------------------------ тахфиф ва расонидан
+  bool get promoStale => promo.isNotEmpty && promoSubtotal != subtotal;
+  int get discount => promo.isEmpty || promoStale ? 0 : promoAmount.clamp(0, subtotal);
+
+  /// Тахфифро танҳо сервер ҳисоб мекунад.
+  Future<int> checkPromo(String code) async {
+    code = code.trim().toUpperCase();
+    if (code.isEmpty) {
+      promo = '';
+      promoAmount = 0;
+      await _prefs.remove('promo');
+      notifyListeners();
+      return 0;
+    }
+    if (!loggedIn) throw UserError(tr('Барои рамзи тахфиф аввал ворид шавед.'));
+    try {
+      final r = await db.rpc('check_promo', params: {'p_code': code, 'p_subtotal': subtotal});
+      promo = code;
+      promoAmount = toInt(r);
+      promoSubtotal = subtotal;
+      await _prefs.setString('promo', promo);
+      notifyListeners();
+      return promoAmount;
+    } on PostgrestException catch (e) {
+      throw UserError(_promoError(e.message));
+    }
+  }
+
+  String _promoError(String msg) {
+    if (msg.startsWith('promo_min_total')) {
+      return tr('Барои ин рамз маблағи фармоиш бояд аз {} смн зиёд бошад.'
+          .replaceFirst('{}', msg.split(':').last.trim()));
+    }
+    if (msg.startsWith('promo_invalid')) return tr('Ин рамз эътибор надорад ё мӯҳлаташ гузашт.');
+    return tr('Рамзро санҷидан нашуд. Боз кӯшиш кунед.');
+  }
+
+  Zone? zoneFor(String city) {
+    for (final z in zones) {
+      if (z.name == city) return z;
+    }
+    return zones.isEmpty ? null : zones.first;
+  }
+
+  int deliveryFor(String city) => cart.isEmpty ? 0 : (zoneFor(city)?.deliveryFor(subtotal - discount) ?? 0);
+  int totalFor(String city) => (subtotal - discount + deliveryFor(city)).clamp(0, 1 << 30);
+
+  // ------------------------------------------------------------------ фармоиш
+  String? _orderToken;
+  String? _orderSig;
+
+  Future<Map<String, dynamic>> placeOrder(Map<String, String> customer) async {
+    if (!loggedIn) throw UserError(tr('Барои фармоиш аввал ворид шавед.'));
+    if (promoStale) await checkPromo(promo);
+    final sig = jsonEncode([customer, cart.map((e) => e.toJson()).toList(), promo]);
+    if (sig != _orderSig) {
+      _orderSig = sig;
+      _orderToken = const Uuid().v4(); // ҳамон калид ҳангоми такрор — фармоиши дукарата намешавад
+    }
+    try {
+      final r = await db.rpc('create_order', params: {
+        'p_token': _orderToken,
+        'p_items': cart.map((i) => {'product_id': i.pid, 'color': i.color, 'size': i.size, 'qty': i.qty}).toList(),
+        'p_customer': {...customer, 'payment': 'cash'},
+        'p_promo': promo,
+      });
+      final res = Map<String, dynamic>.from(r as Map);
+      profile = {
+        'name': customer['name'] ?? '',
+        'phone': customer['phone'] ?? '',
+        'city': customer['city'] ?? '',
+        'address': customer['address'] ?? '',
+      };
+      await _secure.write(key: 'shuman.profile', value: jsonEncode(profile));
+      unawaited(pushProfile());
+      clearCart();
+      _orderSig = null;
+      unawaited(loadOrders());
+      return res;
+    } on PostgrestException catch (e) {
+      throw UserError(orderError(e.message));
+    } catch (e) {
+      if (e is UserError) rethrow;
+      throw UserError(tr('Интернет нест. Пайвастро санҷед ва боз кӯшиш кунед — сабади шумо нигоҳ дошта шуд.'));
+    }
+  }
+
+  static const _orderErrors = {
+    'out_of_stock': 'Баъзе андозаҳо ё рангҳо дигар дар анбор нестанд. Сабадро санҷед.',
+    'product_unavailable': 'Баъзе маҳсулот дигар фурӯхта намешавад. Онро аз сабад хориҷ кунед.',
+    'invalid_name': 'Номро дуруст нависед.',
+    'invalid_phone': 'Рақами телефонро дуруст нависед.',
+    'invalid_address': 'Суроғаро пурра нависед.',
+    'invalid_city': 'Шаҳрро интихоб кунед.',
+    'invalid_qty': 'Миқдори маҳсулот нодуруст аст.',
+    'invalid_items': 'Сабад холӣ аст.',
+    'promo_invalid': 'Рамзи тахфиф эътибор надорад.',
+    'too_many_orders': 'Фармоиш зиёд шуд. Каме дертар кӯшиш кунед ё ба мо занг занед.',
+    'too_many_open_orders': 'Шумо 3 фармоиши пардохтнашуда доред. Пас аз гирифтани онҳо фармоиши нав диҳед.',
+    'login_required': 'Барои фармоиш аввал ворид шавед.',
+    'email_not_verified': 'Аввал почтаи худро тасдиқ кунед (мактубро дар почта бинед).',
+  };
+
+  String orderError(String msg) {
+    if (msg.startsWith('out_of_stock:')) {
+      return tr('Дар анбор кофӣ нест: {}. Миқдорро кам кунед ё онро хориҷ кунед.'
+          .replaceFirst('{}', msg.split(':').skip(1).join(':').trim()));
+    }
+    if (msg.startsWith('promo_min_total')) return _promoError(msg);
+    for (final e in _orderErrors.entries) {
+      if (msg.startsWith(e.key)) return tr(e.value);
+    }
+    return tr('Фармоиш фиристода нашуд. Боз кӯшиш кунед.');
+  }
+
+  Future<void> loadOrders() async {
+    if (!loggedIn) return;
+    loadingOrders = true;
+    notifyListeners();
+    try {
+      final rows = await db
+          .from('orders')
+          .select()
+          .eq('user_id', user!.id)
+          .order('created_at', ascending: false)
+          .limit(100);
+      final list = rows.map(Order.fromRow).toList();
+      try {
+        final tl = await db.rpc('order_timeline', params: {'p_tokens': <String>[]}) as List;
+        for (final r in tl) {
+          final o = list.where((x) => x.number == r['number']);
+          if (o.isNotEmpty) o.first.steps['${r['to_status'] ?? 'new'}'] = fmtDate('${r['at']}');
+        }
+      } catch (_) {}
+      orders = list;
+    } catch (_) {
+    } finally {
+      loadingOrders = false;
+      notifyListeners();
+    }
+  }
+
+  // ------------------------------------------------------------------ ҳисоб
+  Future<void> _afterLogin() async {
+    try {
+      final r = await db.rpc('my_role');
+      role = r is String ? r : '';
+    } catch (_) {
+      role = '';
+    }
+    try {
+      final rows = await db.from('profiles').select().eq('id', user!.id);
+      if (rows.isNotEmpty) {
+        for (final k in ['name', 'phone', 'city', 'address']) {
+          final v = '${rows.first[k] ?? ''}';
+          if (v.isNotEmpty) profile[k] = v;
+        }
+        await _secure.write(key: 'shuman.profile', value: jsonEncode(profile));
+      }
+    } catch (_) {}
+    unawaited(loadOrders());
+    unawaited(refreshUnread());
+    notifyListeners();
+  }
+
+  Future<void> pushProfile() async {
+    if (!loggedIn) return;
+    try {
+      await db.from('profiles').upsert({'id': user!.id, ...profile});
+    } catch (_) {}
+  }
+
+  Future<void> saveProfile(Map<String, String> p) async {
+    profile = {...profile, ...p};
+    await _secure.write(key: 'shuman.profile', value: jsonEncode(profile));
+    await pushProfile();
+    notifyListeners();
+  }
+
+  Future<void> _clearPrivate() async {
+    orders = [];
+    role = '';
+    unread = 0;
+    profile = {'name': '', 'phone': '', 'city': zones.isEmpty ? '' : zones.first.name, 'address': ''};
+    promo = '';
+    promoAmount = 0;
+    await _secure.delete(key: 'shuman.profile');
+    await _prefs.remove('promo');
+    notifyListeners();
+  }
+
+  Future<void> signOut() async {
+    try {
+      await db.auth.signOut();
+    } catch (_) {}
+    await _clearPrivate();
+  }
+
+  Future<void> refreshUnread() async {
+    if (!loggedIn) return;
+    try {
+      unread = toInt(await db.rpc('my_unread'));
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  // ------------------------------------------------------------------ хатогиҳо
+  Future<void> report(String place, Object error) async {
+    try {
+      await db.rpc('log_client_error', params: {
+        'p_place': place,
+        'p_message': '$error'.substring(0, '$error'.length.clamp(0, 1900)),
+        'p_platform': kIsWeb ? 'web' : 'flutter-${defaultTargetPlatform.name}',
+        'p_version': AppConfig.version,
+      });
+    } catch (_) {}
+  }
+}

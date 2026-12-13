@@ -1,0 +1,386 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../i18n.dart';
+import '../models.dart';
+import '../store.dart';
+import '../theme.dart';
+import '../widgets.dart';
+
+class HomeTab extends StatelessWidget {
+  const HomeTab({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<Store>();
+    final news = s.products.where((p) => p.tags.contains('new')).toList();
+    final hits = s.products.where((p) => p.tags.contains('hit')).toList();
+    return RefreshIndicator(
+      color: C.primary,
+      backgroundColor: C.surface,
+      onRefresh: s.sync,
+      child: CustomScrollView(slivers: [
+        SliverToBoxAdapter(child: _Header()),
+        SliverToBoxAdapter(child: FadeIn(child: _Hero(slides: _slides(s)))),
+        SliverToBoxAdapter(child: FadeIn(index: 1, child: _Categories())),
+        SliverToBoxAdapter(
+          child: SectionHeader('Навигариҳо',
+              sub: 'Коллексияи охирин', action: 'Ҳама', onAction: () => s.openCategory('all', 'new')),
+        ),
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 290,
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              scrollDirection: Axis.horizontal,
+              itemCount: (news.isEmpty ? s.products : news).length,
+              separatorBuilder: (_, __) => const SizedBox(width: 14),
+              itemBuilder: (_, i) => FadeIn(
+                  index: i, child: ProductCard((news.isEmpty ? s.products : news)[i], width: 190, imageHeight: 200)),
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: SectionHeader('Маъмул',
+              sub: 'Интихоби харидорони мо', action: 'Ҳама', onAction: () => s.openCategory('all', 'hit')),
+        ),
+        ProductGrid(hits.isEmpty ? s.products.take(8).toList() : hits),
+        SliverToBoxAdapter(child: _Perks()),
+        const SliverToBoxAdapter(child: SizedBox(height: 120)),
+      ]),
+    );
+  }
+
+  List<_Slide> _slides(Store s) {
+    final out = <_Slide>[];
+    String loc(Map b, String k) {
+      final v = I18n.lang == 'tg' ? '' : '${b['${k}_${I18n.lang}'] ?? ''}';
+      return v.isNotEmpty ? v : '${b[k] ?? ''}';
+    }
+
+    for (final b in s.banners) {
+      final target = '${b['target'] ?? ''}';
+      out.add(_Slide(
+        badge: loc(b, 'badge'),
+        title: loc(b, 'title'),
+        sub: loc(b, 'subtitle'),
+        cta: loc(b, 'cta').isNotEmpty ? loc(b, 'cta') : (loc(b, 'cta_label').isNotEmpty ? loc(b, 'cta_label') : 'Дидан'),
+        image: '${b['image_url'] ?? ''}',
+        product: s.products.isEmpty ? null : s.products[out.length % s.products.length],
+        onTap: () {
+          if (target == 'sale') {
+            s.openCategory('all', 'sale');
+          } else if (target == 'new') {
+            s.openCategory('all', 'new');
+          } else if (target.startsWith('cat:')) {
+            s.openCategory(target.substring(4));
+          } else {
+            s.openCategory('all');
+          }
+        },
+      ));
+    }
+    out.add(_Slide(
+      badge: s.setting('hero_badge'),
+      title: s.setting('hero_title'),
+      sub: s.setting('hero_subtitle'),
+      cta: 'Харид кардан',
+      product: s.products.isEmpty ? null : s.products.first,
+      onTap: () => s.openCategory('all'),
+    ));
+    final sale = s.products.where((p) => p.discount > 0).toList();
+    if (sale.isNotEmpty) {
+      sale.sort((a, b) => b.discount.compareTo(a.discount));
+      out.add(_Slide(
+        badge: 'ТАХФИФҲО',
+        title: 'То −${sale.first.discount}%\nбарои ${sale.length} маҳсулот',
+        sub: 'Нархҳои махсус — то тамом шудани захира.',
+        cta: 'Дидан',
+        product: sale.first,
+        onTap: () => s.openCategory('all', 'sale'),
+      ));
+    }
+    final z = s.zones.isEmpty ? null : s.zones.first;
+    if (z != null && z.freeFrom > 0) {
+      out.add(_Slide(
+        badge: 'РАСОНИДАН',
+        title: 'Ройгон\nдар ${z.name}',
+        sub: 'Ҳангоми фармоиш аз ${money(z.freeFrom)}. Пардохт — ҳангоми гирифтан.',
+        cta: 'Каталог',
+        product: s.products.where((p) => p.category == 'jackets').firstOrNull,
+        onTap: () => s.openCategory('all'),
+      ));
+    }
+    return out;
+  }
+}
+
+class _Header extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<Store>();
+    final name = s.displayName.split(' ').first;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
+      child: Row(children: [
+        Container(
+          width: 44,
+          height: 44,
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(12)),
+          child: Image.asset('assets/images/logo_light.png'),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            T(name.isEmpty ? 'Хуш омадед' : '${tr('Салом')}, $name', style: const TextStyle(fontSize: 13, color: C.sub)),
+            const Text('SHUMAN',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: C.text)),
+          ]),
+        ),
+        _RoundIcon(Icons.search_rounded, () {
+          s.catQuery = '';
+          s.goTab(1);
+        }),
+      ]),
+    );
+  }
+}
+
+class _RoundIcon extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+  const _RoundIcon(this.icon, this.onTap);
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+        onTap: onTap,
+        child: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+              color: C.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: C.border)),
+          child: Icon(icon, color: C.text, size: 22),
+        ),
+      );
+}
+
+class _Slide {
+  final String badge, title, sub, cta, image;
+  final Product? product;
+  final VoidCallback onTap;
+  _Slide({
+    required this.badge,
+    required this.title,
+    required this.sub,
+    required this.cta,
+    this.image = '',
+    this.product,
+    required this.onTap,
+  });
+}
+
+/// Баннери асосӣ: ҳар 5 сония худкор, ангушт ҳам мекашад.
+class _Hero extends StatefulWidget {
+  final List<_Slide> slides;
+  const _Hero({required this.slides});
+
+  @override
+  State<_Hero> createState() => _HeroState();
+}
+
+class _HeroState extends State<_Hero> {
+  final _pc = PageController();
+  Timer? _timer;
+  int _i = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted || widget.slides.length < 2 || !_pc.hasClients) return;
+      _pc.animateToPage((_i + 1) % widget.slides.length, duration: const Duration(milliseconds: 520), curve: ease);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _pc.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final slides = widget.slides;
+    return Column(children: [
+      SizedBox(
+        height: 228,
+        child: PageView.builder(
+          controller: _pc,
+          itemCount: slides.length,
+          onPageChanged: (i) => setState(() => _i = i),
+          itemBuilder: (_, i) => AnimatedBuilder(
+            animation: _pc,
+            builder: (_, child) {
+              var d = 0.0;
+              if (_pc.position.haveDimensions) d = ((_pc.page ?? 0) - i).abs().clamp(0, 1).toDouble();
+              return Transform.scale(scale: 1 - 0.05 * d, child: Opacity(opacity: 1 - 0.35 * d, child: child));
+            },
+            child: _slide(slides[i], i),
+          ),
+        ),
+      ),
+      const SizedBox(height: 10),
+      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        for (var j = 0; j < slides.length; j++)
+          AnimatedContainer(
+            duration: normal,
+            curve: ease,
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            width: j == _i ? 22 : 6,
+            height: 6,
+            decoration: BoxDecoration(color: j == _i ? C.primary : C.border, borderRadius: BorderRadius.circular(3)),
+          ),
+      ]),
+    ]);
+  }
+
+  Widget _slide(_Slide s, int i) {
+    final g = heroGradients[i % heroGradients.length];
+    final img = s.image.isNotEmpty ? s.image : s.product?.image();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      child: Pressable(
+        scale: 0.98,
+        onTap: s.onTap,
+        child: Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(colors: g, begin: Alignment.topLeft, end: Alignment.bottomRight),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: C.border),
+          ),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                if (s.badge.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                        border: Border.all(color: C.borderFocus), borderRadius: BorderRadius.circular(6)),
+                    child: Text(tr(s.badge).toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 10, letterSpacing: 1.4, color: C.primary, fontWeight: FontWeight.w600)),
+                  ),
+                const SizedBox(height: 10),
+                Text(tr(s.title), maxLines: 3, overflow: TextOverflow.ellipsis, style: serifStyle(28, height: 1.05)),
+                const SizedBox(height: 6),
+                Text(tr(s.sub),
+                    maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: C.sub)),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                  decoration: BoxDecoration(color: C.primary, borderRadius: BorderRadius.circular(8)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text(tr(s.cta),
+                        style: const TextStyle(color: C.onPrimary, fontSize: 13, fontWeight: FontWeight.w700)),
+                    const SizedBox(width: 6),
+                    const Icon(Icons.arrow_forward_rounded, color: C.onPrimary, size: 16),
+                  ]),
+                ),
+              ]),
+            ),
+            if (img != null) ...[
+              const SizedBox(width: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: SizedBox(width: 118, height: 118, child: ProductImage(img)),
+              ),
+            ],
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _Categories extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<Store>();
+    final cats = Catalog.categories.where((c) => c.id != 'all').toList();
+    return SizedBox(
+      height: 112,
+      child: ListView.separated(
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 0),
+        scrollDirection: Axis.horizontal,
+        itemCount: cats.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        itemBuilder: (_, i) {
+          final c = cats[i];
+          final p = s.products.where((x) => x.category == c.id).firstOrNull;
+          return Pressable(
+            onTap: () => s.openCategory(c.id),
+            child: SizedBox(
+              width: 72,
+              child: Column(children: [
+                Container(
+                  width: 68,
+                  height: 68,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: C.borderFocus),
+                    color: C.photoBg,
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: p == null ? const Icon(Icons.checkroom, color: C.primary) : ProductImage(p.image()),
+                ),
+                const SizedBox(height: 6),
+                Text(tr(c.name),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, color: C.text, fontWeight: FontWeight.w600)),
+              ]),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Perks extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final z = context.select<Store, Zone?>((s) => s.zones.isEmpty ? null : s.zones.first);
+    Widget perk(IconData ic, String a, String b) => Expanded(
+          child: CardBox(
+            padding: const EdgeInsets.all(12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(ic, color: C.primary, size: 22),
+              const SizedBox(height: 8),
+              T(a, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+              const SizedBox(height: 2),
+              Text(b, maxLines: 2, style: const TextStyle(fontSize: 11, color: C.sub)),
+            ]),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 28, 18, 0),
+      child: Row(children: [
+        perk(Icons.local_shipping_outlined, 'Расонидан',
+            z == null ? tr('Дар тамоми Тоҷикистон') : '${tr(z.name)} — ${money(z.fee)}'),
+        const SizedBox(width: 10),
+        perk(Icons.payments_outlined, 'Пардохт', tr('Ҳангоми гирифтан')),
+        const SizedBox(width: 10),
+        perk(Icons.cached_rounded, 'Иваз', tr('Дар давоми 14 рӯз')),
+      ]),
+    );
+  }
+}

@@ -1,0 +1,14 @@
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.idea/
+*.iml
+# платформаҳо худкор аз `flutter create` сохта мешаванд (setup_flutter.bat / GitHub)
+android/
+ios/
+web/
+windows/
+linux/
+macos/

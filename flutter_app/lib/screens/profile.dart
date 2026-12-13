@@ -1,0 +1,195 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../config.dart';
+import '../i18n.dart';
+import '../store.dart';
+import '../theme.dart';
+import '../widgets.dart';
+
+class ProfileTab extends StatelessWidget {
+  const ProfileTab({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<Store>();
+    final name = s.displayName;
+    return ListView(padding: const EdgeInsets.fromLTRB(18, 14, 18, 120), children: [
+      T('Профил', style: serifStyle(32)),
+      const SizedBox(height: 14),
+      FadeIn(
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [Color(0xFF2A2016), Color(0xFF4A3420)]),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: C.borderFocus),
+          ),
+          child: Row(children: [
+            Container(
+              width: 54,
+              height: 54,
+              decoration: BoxDecoration(color: C.primary, borderRadius: BorderRadius.circular(12)),
+              alignment: Alignment.center,
+              child: s.loggedIn && name.isNotEmpty
+                  ? Text(name.characters.first.toUpperCase(),
+                      style: serifStyle(28, color: C.onPrimary))
+                  : const Icon(Icons.person, color: C.onPrimary),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(s.loggedIn ? (name.isEmpty ? tr('Корбар') : name) : tr('Меҳмон'), style: serifStyle(22)),
+                Text(s.loggedIn ? s.email : tr('Барои харид ворид шавед ё маълумотро пур кунед'),
+                    maxLines: 2, style: const TextStyle(fontSize: 12, color: C.sub)),
+              ]),
+            ),
+            if (!s.loggedIn)
+              SizedBox(width: 86, child: PrimaryButton('Ворид', () => Navigator.pushNamed(context, '/login'), height: 42)),
+          ]),
+        ),
+      ),
+      const SizedBox(height: 12),
+      Row(children: [
+        _stat(Icons.receipt_long_outlined, '${s.orders.length}', 'Фармоиш'),
+        const SizedBox(width: 10),
+        _stat(Icons.favorite_border, '${s.favs.length}', 'Дӯстдошта'),
+        const SizedBox(width: 10),
+        _stat(Icons.shopping_bag_outlined, '${s.cartCount}', 'Дар сабад'),
+      ]),
+      _group('Ҳисоб', [
+        _row(context, Icons.receipt_long_outlined, 'Фармоишҳои ман', 'Ҳолат ва таърих',
+            () => Navigator.pushNamed(context, '/orders')),
+        _row(context, Icons.badge_outlined, 'Маълумоти ман', 'Ном, телефон, суроға', () {
+          if (!s.loggedIn) {
+            Navigator.pushNamed(context, '/login');
+          } else {
+            Navigator.pushNamed(context, '/account');
+          }
+        }),
+        if (s.role.isNotEmpty)
+          _row(context, Icons.admin_panel_settings_outlined, 'Панели админ',
+              'Ҳоло дар барномаи Windows ё версияи пешина', null),
+      ]),
+      _group('Барнома', [
+        _row(context, Icons.language_rounded, 'Забон', I18n.langs.firstWhere((l) => l.$1 == I18n.lang).$2,
+            () => _langSheet(context)),
+        _row(context, Icons.privacy_tip_outlined, 'Сиёсати махфият', null,
+            () => Navigator.pushNamed(context, '/page', arguments: 'privacy')),
+        _row(context, Icons.description_outlined, 'Шартҳои истифода', null,
+            () => Navigator.pushNamed(context, '/page', arguments: 'terms')),
+      ]),
+      _group('Тамос бо мо', [
+        _row(context, Icons.chat_bubble_outline_rounded, 'Чат бо SHUMAN', 'Савол диҳед — мо дар ҳамин ҷо ҷавоб медиҳем',
+            () => Navigator.pushNamed(context, '/chat'),
+            badge: s.unread),
+        _row(context, Icons.storefront_outlined, 'Тамос ва суроға', s.setting('address'),
+            () => Navigator.pushNamed(context, '/contacts')),
+      ]),
+      if (s.loggedIn)
+        _group('', [
+          _row(context, Icons.logout_rounded, 'Баромадан аз ҳисоб', s.email, () async {
+            await s.signOut();
+            if (context.mounted) toast(context, 'Шумо аз ҳисоб баромадед');
+          }, danger: true),
+        ]),
+      const SizedBox(height: 18),
+      Center(
+        child: Text('© 2026 SHUMAN · v${AppConfig.version}',
+            style: const TextStyle(fontSize: 11, color: C.muted, letterSpacing: 1)),
+      ),
+    ]);
+  }
+
+  Widget _stat(IconData ic, String v, String label) => Expanded(
+        child: CardBox(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          child: Column(children: [
+            Icon(ic, size: 18, color: C.primary),
+            const SizedBox(height: 4),
+            Text(v, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            T(label, style: const TextStyle(fontSize: 11, color: C.sub)),
+          ]),
+        ),
+      );
+
+  Widget _group(String title, List<Widget> rows) => Padding(
+        padding: const EdgeInsets.only(top: 18),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (title.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: 8),
+              child: Text(tr(title).toUpperCase(),
+                  style: const TextStyle(fontSize: 11, letterSpacing: 1.6, color: C.primary, fontWeight: FontWeight.w600)),
+            ),
+          Container(
+            decoration: BoxDecoration(
+                color: C.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: C.border)),
+            clipBehavior: Clip.antiAlias,
+            child: Column(children: [
+              for (var i = 0; i < rows.length; i++) ...[
+                rows[i],
+                if (i < rows.length - 1) const Divider(height: 1, color: C.border),
+              ],
+            ]),
+          ),
+        ]),
+      );
+
+  Widget _row(BuildContext context, IconData ic, String title, String? sub, VoidCallback? onTap,
+      {bool danger = false, int badge = 0}) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+                color: danger ? C.dangerFill : C.accentSoft, borderRadius: BorderRadius.circular(10)),
+            child: Icon(ic, size: 20, color: danger ? C.text : C.primary),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              T(title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: danger ? C.danger : C.text)),
+              if (sub != null && sub.isNotEmpty)
+                Text(tr(sub), maxLines: 2, style: const TextStyle(fontSize: 12, color: C.sub)),
+            ]),
+          ),
+          if (badge > 0)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(color: C.primary, borderRadius: BorderRadius.circular(10)),
+              child: Text('$badge', style: const TextStyle(color: C.onPrimary, fontSize: 12, fontWeight: FontWeight.w700)),
+            ),
+          if (onTap != null) const Icon(Icons.chevron_right_rounded, color: C.sub),
+        ]),
+      ),
+    );
+  }
+
+  void _langSheet(BuildContext context) {
+    final s = context.read<Store>();
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final (code, name, short) in I18n.langs)
+            ListTile(
+              leading: Text(short, style: const TextStyle(color: C.primary, fontWeight: FontWeight.w800)),
+              title: Text(name),
+              trailing: I18n.lang == code ? const Icon(Icons.check_rounded, color: C.primary) : null,
+              onTap: () {
+                s.setLang(code);
+                Navigator.pop(context);
+              },
+            ),
+          const SizedBox(height: 12),
+        ]),
+      ),
+    );
+  }
+}

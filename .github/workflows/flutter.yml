@@ -1,0 +1,77 @@
+name: SHUMAN 3 (Flutter) — APK
+
+on:
+  push:
+    branches: [main]
+    paths: ["flutter_app/**", "tools/flutter_platform.py", ".github/workflows/flutter.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: flutter-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android APK (Flutter)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Платформаи Android (flutter create) ва танзимоти SHUMAN
+        run: |
+          flutter --version
+          flutter create --org tj.shuman --project-name shuman --platforms android .
+          python3 ../tools/flutter_platform.py .
+      - run: flutter pub get
+      - name: Иконка ва экрани оғози торик
+        run: |
+          dart run flutter_launcher_icons
+          dart run flutter_native_splash:create
+      - name: Санҷиши код
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: flutter test
+      - name: Калиди доимии имзо (аз Secrets)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > android/app/upload.jks
+            printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=upload.jks\n" "$KS_PASS" "$KS_PASS" "${KS_ALIAS:-shuman}" > android/key.properties
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 нест — APK бо калиди муваққатӣ имзо мешавад."
+          fi
+      - name: flutter build apk
+        run: flutter build apk --release --build-number ${{ github.run_number }} --build-name 3.0.${{ github.run_number }}
+      - name: Ном гузоштан
+        run: |
+          rm -f android/app/upload.jks android/key.properties
+          mkdir -p out && cp build/app/outputs/flutter-apk/app-release.apk out/SHUMAN-3.apk && ls -la out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SHUMAN-3-apk
+          path: flutter_app/out/SHUMAN-3.apk
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: flutter-v3.0.${{ github.run_number }}
+          name: SHUMAN 3 (Flutter, бета) · 3.0.${{ github.run_number }}
+          prerelease: true
+          make_latest: false
+          body: |
+            **SHUMAN 3 — барномаи нав дар Flutter (бета)**
+            - 📱 `SHUMAN-3.apk` — тез, бе Python. Бо барномаи кӯҳна якҷо насб мешавад (`tj.shuman.app`).
+          files: flutter_app/out/SHUMAN-3.apk

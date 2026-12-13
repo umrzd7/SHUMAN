@@ -1,0 +1,8 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    { "name": "SHUMAN (телефон / эмулятор)", "request": "launch", "type": "dart", "program": "lib/main.dart" },
+    { "name": "SHUMAN (Windows)", "request": "launch", "type": "dart", "program": "lib/main.dart", "deviceId": "windows" },
+    { "name": "SHUMAN (release — тез)", "request": "launch", "type": "dart", "program": "lib/main.dart", "flutterMode": "release" }
+  ]
+}

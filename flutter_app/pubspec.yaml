@@ -1,0 +1,61 @@
+name: shuman
+description: SHUMAN — мағозаи либоси мардона (Flutter)
+publish_to: none
+version: 3.0.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  supabase_flutter: ^2.8.0
+  shared_preferences: ^2.3.0
+  flutter_secure_storage: ^9.2.2
+  provider: ^6.1.2
+  url_launcher: ^6.3.0
+  uuid: ^4.4.0
+  cached_network_image: ^3.4.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.1
+  flutter_native_splash: ^2.4.1
+
+# Иконка ва экрани оғози торик (бе дурахши сафед): dart run flutter_launcher_icons && dart run flutter_native_splash:create
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: assets/images/icon.png
+  adaptive_icon_background: "#110F0D"
+  adaptive_icon_foreground: assets/images/icon.png
+  remove_alpha_ios: true
+  windows:
+    generate: true
+    image_path: assets/images/icon.png
+
+flutter_native_splash:
+  color: "#110F0D"
+  image: assets/images/logo_light.png
+  android_12:
+    color: "#110F0D"
+    image: assets/images/icon.png
+    icon_background_color: "#110F0D"
+  web: false
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/data/
+    - assets/images/
+    - assets/products/
+  fonts:
+    - family: Cormorant
+      fonts:
+        - asset: assets/fonts/Cormorant-SemiBold.ttf
+          weight: 600
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.otf

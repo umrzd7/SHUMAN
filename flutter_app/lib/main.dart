@@ -1,0 +1,88 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'config.dart';
+import 'i18n.dart';
+import 'models.dart';
+import 'screens/auth.dart';
+import 'screens/cart.dart';
+import 'screens/chat.dart';
+import 'screens/info.dart';
+import 'screens/orders.dart';
+import 'screens/product.dart';
+import 'screens/shell.dart';
+import 'secure_storage.dart';
+import 'store.dart';
+import 'theme.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light,
+    systemNavigationBarColor: C.bg,
+    systemNavigationBarIconBrightness: Brightness.light,
+  ));
+  await Future.wait([I18n.load(), Catalog.load()]);
+  await Supabase.initialize(
+    url: AppConfig.supabaseUrl,
+    anonKey: AppConfig.supabaseKey,
+    authOptions: FlutterAuthClientOptions(
+      authFlowType: AuthFlowType.pkce,
+      localStorage: SecureSessionStorage(),
+    ),
+  );
+  final store = Store();
+  await store.init();
+  FlutterError.onError = (d) {
+    FlutterError.presentError(d);
+    unawaited(store.report('flutter', d.exceptionAsString()));
+  };
+  runApp(ChangeNotifierProvider.value(value: store, child: const ShumanApp()));
+  unawaited(store.sync()); // маълумоти нав аз сервер — дар замина, экран интизор намешавад
+}
+
+class ShumanApp extends StatelessWidget {
+  const ShumanApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    context.select<Store, String>((_) => I18n.lang); // иваз кардани забон → аз нав кашидан
+    return MaterialApp(
+      title: AppConfig.brand,
+      debugShowCheckedModeBanner: false,
+      theme: appTheme(),
+      themeMode: ThemeMode.dark,
+      home: const Shell(),
+      onGenerateRoute: (s) {
+        Widget? page;
+        switch (s.name) {
+          case '/product':
+            page = ProductScreen(id: s.arguments as String);
+          case '/checkout':
+            page = const CheckoutScreen();
+          case '/success':
+            page = SuccessScreen(number: s.arguments as String);
+          case '/orders':
+            page = const OrdersScreen();
+          case '/login':
+            page = LoginScreen(next: s.arguments as String?);
+          case '/account':
+            page = const AccountScreen();
+          case '/chat':
+            page = const ChatScreen();
+          case '/page':
+            page = InfoPage(slug: s.arguments as String);
+          case '/contacts':
+            page = const ContactsScreen();
+        }
+        if (page == null) return null;
+        return MaterialPageRoute(builder: (_) => page!, settings: s);
+      },
+    );
+  }
+}
