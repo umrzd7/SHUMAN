@@ -1,5 +1,6 @@
 """SHUMAN — мағозаи либоси мардона (Flet). Версияи 2.0: тарҳи нав ва аниматсияҳо."""
 import asyncio
+import json
 import os
 import time
 import urllib.parse
@@ -226,6 +227,7 @@ class ShumanApp:
         self.route_change(None)
 
     def on_resized(self, e):
+        self._resizes = getattr(self, "_resizes", 0) + 1
         w = self.width
         if abs(w - self._last_width) > 60:
             self._last_width = w
@@ -2353,49 +2355,68 @@ def _mark_ui_ready():
 
 
 async def main(page: ft.Page):
+    trace = {"py_start": round(time.time() - float(os.environ.get("SHUMAN_T0") or time.time()), 2)}
+    t0 = time.time()
+
+    def mark(k):
+        trace[k] = round(time.time() - t0, 2)
+
     page.bgcolor = C.BG
     kv = KV(page)
     await kv.preload()  # дар веб — пеш аз сохтани экран
     app = ShumanApp(page, kv)
-    splash, sp = build_splash()
-    page.overlay.append(splash)
-    t0 = time.time()
-    native = not remote.IS_WEB  # дар телефон/компютер экрани оғози Flutter аллакай нишон дода шуд
-    if native:  # бе аниматсияи такрорӣ — ҳамон намуд фавран, то гузариш нарм бошад
-        sp["logo"].scale, sp["logo"].opacity = 1, 1
-        sp["name"].opacity, sp["name"].offset = 1, ft.Offset(0, 0)
-        sp["tag"].opacity = 1
-    try:
-        page.update()
-        await asyncio.sleep(0.15)  # то Flutter кадри аввалро кашад
+    mark("app_init")
+    if not remote.IS_WEB:
+        # Телефон / компютер: экрани оғози Flutter (торик) то тайёр шудани экрани асосӣ мемонад,
+        # бинобар ин экрани оғози дуюми Python лозим нест — фавран экрани асосӣ сохта мешавад.
+        try:
+            app.refresh()
+            mark("main_view")
+            await asyncio.sleep(0.4)  # то Flutter экрани асосиро пурра кашад
+        except Exception as ex:  # noqa: BLE001
+            app.report("startup", ex)
         _mark_ui_ready()
-        sp["logo"].scale, sp["logo"].opacity = 1, 1
-        page.update(sp["logo"])
-        await asyncio.sleep(0.25)
-        sp["name"].opacity, sp["name"].offset = 1, ft.Offset(0, 0)
-        sp["tag"].opacity = 1
-        sp["bar"].width = 180
-        page.update(sp["name"], sp["tag"], sp["bar"])
-    except Exception:  # noqa: BLE001
-        pass
-    app.refresh()  # экрани асосӣ дар паси экрани оғоз сохта мешавад
-    page.bgcolor = C.BG
-    rest = (0.6 if native else 1.7) - (time.time() - t0)
-    if rest > 0:
-        await asyncio.sleep(rest)
-    try:
-        splash.opacity = 0
-        page.update(splash)
-        await asyncio.sleep(0.45)
-        page.overlay.remove(splash)
-        page.update()
-    except Exception:  # noqa: BLE001
-        pass
-    if remote.IS_WEB:
+        mark("ready")
+
+        def sync_and_trace():
+            try:
+                app.initial_sync()
+            finally:
+                mark("sync_done")
+                trace.update(resizes=getattr(app, "_resizes", 0), width=app.width, route=page.route or "/")
+                app.cloud.log_error("startup_trace", json.dumps(trace))  # муваққатӣ: барои ёфтани сабаби экрани сафед
+
+        app.bg(sync_and_trace)
+    else:
+        splash, sp = build_splash()
+        page.overlay.append(splash)
+        try:
+            page.update()
+            await asyncio.sleep(0.05)
+            sp["logo"].scale, sp["logo"].opacity = 1, 1
+            page.update(sp["logo"])
+            await asyncio.sleep(0.25)
+            sp["name"].opacity, sp["name"].offset = 1, ft.Offset(0, 0)
+            sp["tag"].opacity = 1
+            sp["bar"].width = 180
+            page.update(sp["name"], sp["tag"], sp["bar"])
+        except Exception:  # noqa: BLE001
+            pass
+        app.refresh()  # экрани асосӣ дар паси экрани оғоз сохта мешавад
+        rest = 1.7 - (time.time() - t0)
+        if rest > 0:
+            await asyncio.sleep(rest)
+        try:
+            splash.opacity = 0
+            page.update(splash)
+            await asyncio.sleep(0.45)
+            page.overlay.remove(splash)
+            page.update()
+        except Exception:  # noqa: BLE001
+            pass
+
         async def later():
             await asyncio.sleep(0.4)
             app.initial_sync()
         asyncio.ensure_future(later())
-    else:
-        app.bg(app.initial_sync)
     app.start_order_watch()

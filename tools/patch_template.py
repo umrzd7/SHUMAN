@@ -52,7 +52,7 @@ class _ShumanSplashState extends State<_ShumanSplash> {
     super.initState();
     _shumanPrepared.addListener(_onPrepared);
     if (_shumanPrepared.value) _onPrepared();
-    Future.delayed(const Duration(seconds: 25), _fade); // ҳимоя: ҳеҷ гоҳ абадӣ намемонад
+    Future.delayed(const Duration(seconds: 30), _fade); // ҳимоя: ҳеҷ гоҳ абадӣ намемонад
   }
 
   void _onPrepared() {
