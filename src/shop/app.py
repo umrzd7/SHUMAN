@@ -14,13 +14,14 @@ from .data import (BY_ID, CATEGORIES, COLOR_INFO, PRODUCTS, SIZE_GUIDE_PANTS, SI
 from .state import Store, order_text
 from .storage import KV
 from .sync import CUSTOMER_STEPS, Cloud, OrderError, step_index
-from .theme import (FAST, HERO_GRADIENTS, MAX_WIDTH, NORMAL, SPRING, C, app_theme, badge, card, chip,
-                    circle_button, field, ghost_button, label, money, primary_button, set_dark, shadow,
+from .theme import (EASE as T_EASE, FAST, FONTS, HERO_GRADIENTS, MAX_WIDTH, NORMAL, SERIF, SPRING, C, app_theme,
+                    badge, card, chip, circle_button, danger_button, field, ghost_button, hairline, label, money,
+                    primary_button, serif, set_dark, shadow,
                     soft_button, text, title)
 
 TABS = ["/", "/catalog", "/cart", "/favorites", "/profile"]
-EASE = ft.AnimationCurve.EASE_OUT
-EASE_CUBIC = ft.AnimationCurve.EASE_OUT_CUBIC
+EASE = T_EASE          # cubic-bezier(0.22, 1, 0.36, 1) — бе ҷаҳиш
+EASE_CUBIC = T_EASE
 
 
 class _SafeIcons:
@@ -70,7 +71,7 @@ class ShumanApp:
         self.nav_refs = {}
         self.cart_badge = None
 
-        self.dark = self._pref("dark", False) is True
+        self.dark = True  # мавзӯи ягонаи «Old Money Atelier»
         set_dark(self.dark)
         lang = self._pref("lang", "tg")
         i18n.set_lang(lang if isinstance(lang, str) else "tg")
@@ -103,8 +104,14 @@ class ShumanApp:
 
     def _apply_theme(self):
         set_dark(self.dark)
+        try:
+            self.page.fonts = dict(FONTS)
+        except Exception:  # noqa: BLE001
+            pass
         self.page.theme = app_theme()
-        self.page.theme_mode = ft.ThemeMode.DARK if self.dark else ft.ThemeMode.LIGHT
+        self.page.dark_theme = app_theme()
+        self.page.theme_mode = ft.ThemeMode.DARK
+        self.page.bgcolor = C.BG
         self.page.bgcolor = C.BG
 
     def toggle_dark(self, value):
@@ -156,9 +163,10 @@ class ShumanApp:
     def toast(self, msg, color=None):
         try:
             self.page.open(ft.SnackBar(
-                ft.Row([ft.Icon(IC.CHECK_CIRCLE if color is None else IC.ERROR_OUTLINE, color="#FFFFFF", size=20),
-                        ft.Text(msg, color="#FFFFFF", size=14, expand=True)], spacing=10),
-                bgcolor=color or "#1C2420", duration=2200, behavior=ft.SnackBarBehavior.FLOATING,
+                ft.Row([ft.Icon(IC.CHECK_CIRCLE_OUTLINE if color is None else IC.ERROR_OUTLINE,
+                                color=C.PRIMARY if color is None else C.DANGER, size=20),
+                        ft.Text(msg, color=C.TEXT, size=14, expand=True)], spacing=10),
+                bgcolor=C.SURFACE_2 if color is None else C.DANGER_SOFT, duration=2200, behavior=ft.SnackBarBehavior.FLOATING,
                 shape=ft.RoundedRectangleBorder(radius=16), margin=ft.margin.only(left=16, right=16, bottom=96),
             ))
         except Exception:
@@ -279,15 +287,19 @@ class ShumanApp:
     # -------------------------------------------------------------- animation
     def enter(self, ctrl, i=0, kind="slide"):
         """Аниматсияи пайдошавӣ: ҳангоми кушодани экран нарм пайдо мешавад."""
-        d = 300 + 55 * min(i, 10)
+        # оромона: 260 мс + 35 мс барои ҳар унсур (то 6), бе ҷаҳиш
+        d = 260 + 35 * min(i, 6)
         ctrl.opacity = 0
         ctrl.animate_opacity = ft.Animation(d, EASE)
         if kind == "scale":
-            ctrl.scale = 0.4
-            ctrl.animate_scale = SPRING
+            ctrl.scale = 0.98
+            ctrl.animate_scale = ft.Animation(240, EASE)
+        elif kind in ("left", "right"):  # қадамҳои устод: 18px ба паҳлу
+            ctrl.offset = ft.Offset(0.04 if kind == "right" else -0.04, 0)
+            ctrl.animate_offset = ft.Animation(240, EASE)
         else:
-            ctrl.offset = ft.Offset(0, 0.08)
-            ctrl.animate_offset = ft.Animation(d, EASE_CUBIC)
+            ctrl.offset = ft.Offset(0, 0.03)
+            ctrl.animate_offset = ft.Animation(d, EASE)
         self._enter.append((ctrl, kind))
         return ctrl
 
@@ -471,20 +483,26 @@ class ShumanApp:
         self.nav_refs = {}
         for route, ic, ic_on, name in items:
             if route == "/cart":
-                self.cart_badge = ft.Badge(text="0", bgcolor=C.ACCENT, text_color="#FFFFFF", label_visible=False)
+                self.cart_badge = ft.Badge(text="0", bgcolor=C.TEXT, text_color=C.ON_PRIMARY, label_visible=False)
+                medal = ft.Container(
+                    ft.Icon(IC.SHOPPING_BAG_OUTLINED, color=C.ON_PRIMARY, size=23), width=48, height=48,
+                    border_radius=12, bgcolor=C.PRIMARY, alignment=ft.alignment.center,
+                    border=ft.border.all(1, C.ON_PRIMARY),
+                )
+                # ҳалқаи дутаъна: ҳалқаи берунии биринҷӣ гирди медалйон
                 center = ft.Container(
-                    ft.Icon(IC.SHOPPING_BAG_OUTLINED, color=C.ON_PRIMARY, size=24), width=56, height=56,
-                    border_radius=28, bgcolor=C.PRIMARY, alignment=ft.alignment.center, badge=self.cart_badge,
-                    shadow=[ft.BoxShadow(blur_radius=18, color="#40103D2E", offset=ft.Offset(0, 6))],
-                    on_click=lambda e: self.go("/cart"), tooltip="Сабад", animate_scale=SPRING,
+                    medal, width=58, height=58, border_radius=15, alignment=ft.alignment.center,
+                    border=ft.border.all(1, C.BORDER_FOCUS), badge=self.cart_badge, bgcolor=C.BG,
+                    on_click=lambda e: self.go("/cart"), tooltip="Сабад", animate_scale=FAST, scale=1,
                 )
                 self.cart_center = center
                 self.nav_refs[route] = (center, None, None, None)
                 cells.append(ft.Container(center, expand=1, alignment=ft.alignment.center))
                 continue
-            ico = ft.Icon(ic, size=24, color=C.SUB)
-            txt = ft.Text(name, size=10, weight=ft.FontWeight.W_600, color=C.SUB)
-            pill = ft.Container(ico, padding=ft.padding.symmetric(horizontal=16, vertical=5), border_radius=20,
+            ico = ft.Icon(ic, size=23, color=C.MUTED)
+            txt = ft.Text(name, size=10, weight=ft.FontWeight.W_600, color=C.MUTED,
+                          style=ft.TextStyle(letter_spacing=0.4))
+            pill = ft.Container(ico, padding=ft.padding.symmetric(horizontal=16, vertical=5), border_radius=12,
                                 animate=NORMAL)
             cell = ft.Container(
                 ft.Column([pill, txt], spacing=3, horizontal_alignment=ft.CrossAxisAlignment.CENTER, tight=True),
@@ -497,7 +515,7 @@ class ShumanApp:
         bar = ft.Container(
             ft.Row(cells, alignment=ft.MainAxisAlignment.SPACE_AROUND,
                    vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            bgcolor=C.SURFACE, border_radius=30, height=72, shadow=shadow(1.2),
+            bgcolor=C.SURFACE, border_radius=12, height=72, border=hairline(), shadow=shadow(1.0),
             padding=ft.padding.symmetric(horizontal=6), width=bar_w,
         )
         return ft.Container(bar, padding=ft.padding.only(left=12, right=12, bottom=12), width=self._nav_w)
@@ -505,15 +523,15 @@ class ShumanApp:
     def update_nav(self, active):
         for route, ref in self.nav_refs.items():
             if route == "/cart":
-                ref[0].scale = 1.08 if active == "/cart" else 1
+                ref[0].scale = 1.04 if active == "/cart" else 1
                 continue
             cell, pill, ico, txt, ic, ic_on = ref
             on = route == active
-            pill.bgcolor = C.PRIMARY_SOFT if on else None
+            pill.bgcolor = C.ACCENT_SOFT if on else None
             ico.name = ic_on if on else ic
-            ico.color = C.PRIMARY if on else C.SUB
-            txt.color = C.PRIMARY if on else C.SUB
-            txt.weight = ft.FontWeight.W_800 if on else ft.FontWeight.W_600
+            ico.color = C.PRIMARY if on else C.MUTED
+            txt.color = C.PRIMARY if on else C.MUTED
+            txt.weight = ft.FontWeight.W_700 if on else ft.FontWeight.W_600
         n = self.store.cart_count
         if self.cart_badge is not None:
             self.cart_badge.label_visible = n > 0
@@ -577,9 +595,11 @@ class ShumanApp:
         return btn
 
     def price_row(self, p, size=15):
-        parts = [ft.Text(money(p["price"]), size=size, weight=ft.FontWeight.W_800, color=C.TEXT)]
+        # нарх — бо serif (Cormorant), мисли нархномаи ателье
+        parts = [ft.Text(money(p["price"]), size=size + 3, weight=ft.FontWeight.W_600, color=C.PRIMARY,
+                         font_family=SERIF)]
         if discount_percent(p):
-            parts.append(ft.Text(money(p["old_price"]), size=size - 3, color=C.SUB,
+            parts.append(ft.Text(money(p["old_price"]), size=size - 3, color=C.MUTED,
                                  style=ft.TextStyle(decoration=ft.TextDecoration.LINE_THROUGH)))
         return ft.Row(parts, spacing=8, wrap=True, vertical_alignment=ft.CrossAxisAlignment.END)
 
@@ -588,11 +608,11 @@ class ShumanApp:
         tag = None
         d = discount_percent(p)
         if d:
-            tag = badge(f"−{d}%", C.DANGER)
+            tag = badge(f"−{d}%", C.DANGER_FILL, C.TEXT)
         elif "new" in p["tags"]:
             tag = badge("НАВ", C.PRIMARY, C.ON_PRIMARY)
         elif "hit" in p["tags"]:
-            tag = badge("ХИТ", C.ACCENT)
+            tag = badge("ХИТ", C.COGNAC, C.TEXT)
         dots = ft.Row([ft.Container(width=10, height=10, border_radius=5, bgcolor=COLOR_INFO[c][1],
                                     border=ft.border.all(1, C.BORDER)) for c in p["colors"][:4]]
                       + ([ft.Text(f"+{len(p['colors']) - 4}", size=10, color=C.SUB)] if len(p["colors"]) > 4 else []),
@@ -606,7 +626,7 @@ class ShumanApp:
                     ft.Row([tag or ft.Container(), self.fav_button(p, 34)],
                            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                            vertical_alignment=ft.CrossAxisAlignment.START),
-                    height=img_h, border_radius=22, bgcolor=C.SURFACE_2, padding=8,
+                    height=img_h, border_radius=12, bgcolor=C.SURFACE_2, padding=8,
                     alignment=ft.alignment.top_center,
                     image=ft.DecorationImage(src=image_for(p), fit=ft.ImageFit.COVER),
                     on_click=lambda e: self.go(f"/product/{p['id']}"),
@@ -645,9 +665,10 @@ class ShumanApp:
         row = [left]
         if action:
             row.append(ft.Container(
-                ft.Row([ft.Text(action, size=13, weight=ft.FontWeight.W_700, color=C.PRIMARY),
+                ft.Row([ft.Text(action, size=13, weight=ft.FontWeight.W_600, color=C.PRIMARY,
+                                style=ft.TextStyle(letter_spacing=0.6)),
                         ft.Icon(IC.ARROW_FORWARD_ROUNDED, size=16, color=C.PRIMARY)], spacing=4, tight=True),
-                on_click=on_action, padding=ft.padding.symmetric(horizontal=8, vertical=6), border_radius=12, ink=True))
+                on_click=on_action, padding=ft.padding.symmetric(horizontal=8, vertical=6), border_radius=10, ink=True))
         return ft.Row(row, alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                       vertical_alignment=ft.CrossAxisAlignment.END)
 
@@ -673,8 +694,8 @@ class ShumanApp:
                 if first:
                     hello = f"Салом, {first} 👋"
             left = ft.Row([
-                ft.Container(ft.Image(src="logo_light.png" if self.dark else "logo_dark.png", width=26, height=26),
-                             width=44, height=44, border_radius=14, bgcolor=C.SURFACE, alignment=ft.alignment.center,
+                ft.Container(ft.Image(src="logo_light.png", width=26, height=26),
+                             width=44, height=44, border_radius=12, bgcolor=C.SURFACE, alignment=ft.alignment.center,
                              shadow=shadow(0.4)),
                 ft.Column([ft.Text(hello, size=12, color=C.SUB),
                            ft.Text(config.BRAND, size=20, weight=ft.FontWeight.W_900, color=C.TEXT)], spacing=0),
@@ -719,31 +740,32 @@ class ShumanApp:
         img = None
         if s.get("img") and w >= 340:
             side = min(height * (0.62 if compact else 0.8), (min(w, MAX_WIDTH) - 36) * 0.36)
-            img = ft.Container(width=side, height=side, border_radius=22,
+            img = ft.Container(width=side, height=side, border_radius=12,
                                image=ft.DecorationImage(src=image_for(s["img"]), fit=ft.ImageFit.COVER),
-                               rotate=0.05, shadow=[ft.BoxShadow(blur_radius=26, color="#55000000",
+                               rotate=0.0, border=hairline(C.BORDER_FOCUS), shadow=[ft.BoxShadow(blur_radius=20, color=C.SHADOW,
                                                                  offset=ft.Offset(0, 10))])
         ell = ft.TextOverflow.ELLIPSIS
         tsize = (20 if w < 360 else 23) if compact else 34
         items = []
         if s.get("badge"):
             items.append(ft.Container(
-                ft.Text(s["badge"], size=10 if compact else 11, weight=ft.FontWeight.W_800, color="#FFFFFF",
-                        max_lines=1, overflow=ell),
-                bgcolor="#33FFFFFF", border_radius=10, padding=ft.padding.symmetric(horizontal=10, vertical=5)))
+                ft.Text(s["badge"].upper(), size=10 if compact else 11, weight=ft.FontWeight.W_600, color=C.PRIMARY,
+                        max_lines=1, overflow=ell, style=ft.TextStyle(letter_spacing=1.6)),
+                border=hairline(C.BORDER_FOCUS), border_radius=10, padding=ft.padding.symmetric(horizontal=10, vertical=5)))
         items += [
-            ft.Text(s["title"], size=tsize, weight=ft.FontWeight.W_900, color="#FFFFFF", max_lines=2, overflow=ell),
-            ft.Text(s["sub"], size=12 if compact else 13, color="#D6E2DB", max_lines=2, overflow=ell),
+            ft.Text(s["title"], size=tsize + 4, weight=ft.FontWeight.W_600, color=C.TEXT, max_lines=2, overflow=ell,
+                    font_family=SERIF, style=ft.TextStyle(letter_spacing=-0.4, height=1.05)),
+            ft.Text(s["sub"], size=12 if compact else 13, color=C.SUB, max_lines=2, overflow=ell),
             ft.Container(
-                ft.Row([ft.Text(s["cta"], color="#111111", size=13, weight=ft.FontWeight.W_800, max_lines=1),
-                        ft.Icon(IC.ARROW_FORWARD_ROUNDED, color="#111111", size=16)], tight=True, spacing=6),
-                bgcolor="#FFFFFF", border_radius=20, padding=ft.padding.symmetric(horizontal=16, vertical=9),
+                ft.Row([ft.Text(s["cta"], color=C.ON_PRIMARY, size=13, weight=ft.FontWeight.W_700, max_lines=1),
+                        ft.Icon(IC.ARROW_FORWARD_ROUNDED, color=C.ON_PRIMARY, size=16)], tight=True, spacing=6),
+                bgcolor=C.PRIMARY, border_radius=12, padding=ft.padding.symmetric(horizontal=16, vertical=9),
                 on_click=s["action"], ink=True),
         ]
         text_col = ft.Column(items, spacing=8 if compact else 10, alignment=ft.MainAxisAlignment.CENTER,
                              horizontal_alignment=ft.CrossAxisAlignment.START, tight=True)
         return ft.Container(
-            key=f"slide{i}", height=height, border_radius=26,
+            key=f"slide{i}", height=height, border_radius=12, border=hairline(),
             padding=ft.padding.only(left=20 if compact else 28, right=14, top=16, bottom=16),
             gradient=ft.LinearGradient(begin=ft.alignment.top_left, end=ft.alignment.bottom_right, colors=g),
             content=ft.Row([ft.Container(text_col, expand=True)] + ([img] if img else []),
@@ -795,7 +817,7 @@ class ShumanApp:
             self.enter(ft.Container(
                 ft.Column([
                     ft.Container(ft.Icon(icon(c["icon"]), color=C.PRIMARY, size=26), width=64, height=64,
-                                 border_radius=22, bgcolor=C.SURFACE, alignment=ft.alignment.center, shadow=shadow(0.4)),
+                                 border_radius=12, bgcolor=C.SURFACE, alignment=ft.alignment.center, shadow=shadow(0.4)),
                     ft.Text(c["name"], size=11, color=C.TEXT, weight=ft.FontWeight.W_600),
                 ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=8),
                 on_click=lambda e, cid=c["id"]: self.open_category(cid), padding=ft.padding.only(top=4, bottom=4),
@@ -831,7 +853,7 @@ class ShumanApp:
 
     def _perk_tile(self, ic, head, sub):
         return card(ft.Row([
-            ft.Container(ft.Icon(ic, color=C.PRIMARY, size=22), width=44, height=44, border_radius=14,
+            ft.Container(ft.Icon(ic, color=C.PRIMARY, size=22), width=44, height=44, border_radius=12,
                          bgcolor=C.PRIMARY_SOFT, alignment=ft.alignment.center),
             ft.Column([ft.Text(head, size=14, weight=ft.FontWeight.W_700, color=C.TEXT),
                        ft.Text(sub, size=12, color=C.SUB)], spacing=1, expand=True),
@@ -851,8 +873,9 @@ class ShumanApp:
             padding=ft.padding.only(top=8),
             content=ft.Column([
                 ft.Divider(color=C.BORDER),
-                ft.Row([ft.Text(f"© 2026 {config.BRAND}", size=12, color=C.SUB),
-                        ft.Text(config.ADDRESS, size=12, color=C.SUB) if filled(config.ADDRESS) else ft.Container()],
+                ft.Row([ft.Text(f"© 2026 {config.BRAND}", size=12, color=C.MUTED,
+                                style=ft.TextStyle(letter_spacing=1.2)),
+                        ft.Text(config.ADDRESS, size=12, color=C.MUTED) if filled(config.ADDRESS) else ft.Container()],
                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN, wrap=True),
             ]),
         )
@@ -929,7 +952,7 @@ class ShumanApp:
                     ft.Text(n, size=15, color=C.TEXT, weight=ft.FontWeight.W_700 if self.sort == k else None,
                             expand=True),
                     ft.Icon(IC.CHECK_ROUNDED, color=C.PRIMARY) if self.sort == k else ft.Container(),
-                ], spacing=14), padding=ft.padding.symmetric(horizontal=12, vertical=14), border_radius=14,
+                ], spacing=14), padding=ft.padding.symmetric(horizontal=12, vertical=14), border_radius=12,
                     bgcolor=C.PRIMARY_SOFT if self.sort == k else None, on_click=lambda ev, k=k: pick(k), ink=True)
                    for k, n, ic in self.SORTS],
                 tight=True, spacing=6, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
@@ -940,14 +963,14 @@ class ShumanApp:
         paint()
         search = ft.TextField(
             value=self.query, hint_text="Ҷустуҷӯи либос, ранг, категория…", prefix_icon=IC.SEARCH_ROUNDED,
-            border_radius=18, border_color=C.BORDER, focused_border_color=C.PRIMARY, filled=True,
+            border_radius=8, border_color=C.BORDER, focused_border_color=C.PRIMARY, filled=True,
             fill_color=C.SURFACE, content_padding=ft.padding.symmetric(horizontal=16, vertical=14), text_size=15,
             color=C.TEXT, autofocus=self.focus_search, on_change=on_search, on_submit=on_search, expand=True,
         )
         self.focus_search = False
         sort_btn = ft.Container(
             ft.Row([ft.Icon(IC.TUNE_ROUNDED, size=18, color=C.TEXT), sort_label], spacing=6, tight=True),
-            padding=ft.padding.symmetric(horizontal=14, vertical=10), border_radius=20, bgcolor=C.SURFACE,
+            padding=ft.padding.symmetric(horizontal=14, vertical=10), border_radius=12, bgcolor=C.SURFACE,
             on_click=open_sort, ink=True, shadow=shadow(0.3))
         return self.wrap(
             self.top_bar("Каталог"),
@@ -990,9 +1013,9 @@ class ShumanApp:
 
         def build_colors():
             colors_row.controls = [ft.Container(
-                ft.Container(bgcolor=COLOR_INFO[c][1], border_radius=16, border=ft.border.all(1, C.BORDER)),
+                ft.Container(bgcolor=COLOR_INFO[c][1], border_radius=12, border=ft.border.all(1, C.BORDER)),
                 width=42, height=42, border_radius=21, padding=4, animate=FAST,
-                border=ft.border.all(2.5, C.PRIMARY if c == sel["color"] else "#00000000"),
+                border=ft.border.all(2, C.PRIMARY if c == sel["color"] else C.BORDER),
                 on_click=lambda e, c=c: pick_color(c), tooltip=COLOR_INFO[c][0],
             ) for c in p["colors"]]
 
@@ -1000,7 +1023,7 @@ class ShumanApp:
             sizes_row.controls = [ft.Container(
                 ft.Text(s, size=14, weight=ft.FontWeight.W_700, color=C.ON_PRIMARY if s == sel["size"] else C.TEXT),
                 bgcolor=C.PRIMARY if s == sel["size"] else C.SURFACE, height=46,
-                border=ft.border.all(1.2, C.PRIMARY if s == sel["size"] else C.BORDER), border_radius=14,
+                border=ft.border.all(1.2, C.PRIMARY if s == sel["size"] else C.BORDER), border_radius=12,
                 padding=ft.padding.symmetric(horizontal=18), alignment=ft.alignment.center, animate=FAST,
                 on_click=lambda e, s=s: pick_size(s), ink=True,
             ) for s in p["sizes"]]
@@ -1040,7 +1063,7 @@ class ShumanApp:
         add_label = ft.Text("Ба сабад", color=C.ON_PRIMARY, size=15, weight=ft.FontWeight.W_800)
         add_icon = ft.Icon(IC.SHOPPING_BAG_OUTLINED, color=C.ON_PRIMARY, size=20)
         add_btn = ft.Container(ft.Row([add_icon, add_label], alignment=ft.MainAxisAlignment.CENTER, spacing=10),
-                               bgcolor=C.PRIMARY, height=56, border_radius=28, expand=True, animate=NORMAL, ink=True)
+                               bgcolor=C.PRIMARY, height=56, border_radius=8, expand=True, animate=NORMAL, ink=True)
 
         def add(e):
             if not ensure_size():
@@ -1085,7 +1108,7 @@ class ShumanApp:
             self.fav_button(p, 44),
         ])
         gallery = ft.Container(
-            img_switch, height=img_h, border_radius=30, clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
+            img_switch, height=img_h, border_radius=12, clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
             bgcolor=C.SURFACE_2,
         )
 
@@ -1093,12 +1116,12 @@ class ShumanApp:
             ft.IconButton(IC.REMOVE_ROUNDED, icon_size=18, icon_color=C.TEXT, on_click=lambda e: change_qty(-1)),
             qty_text,
             ft.IconButton(IC.ADD_ROUNDED, icon_size=18, icon_color=C.TEXT, on_click=lambda e: change_qty(1)),
-        ], tight=True, spacing=0), bgcolor=C.SURFACE_2, border_radius=28, height=56,
+        ], tight=True, spacing=0), bgcolor=C.SURFACE_2, border_radius=8, height=56,
             padding=ft.padding.symmetric(horizontal=4))
 
         info = ft.Column([
             self.enter(ft.Column([
-                ft.Row([label(cat), badge(f"−{d}%", C.DANGER) if d else ft.Container()],
+                ft.Row([label(cat), badge(f"−{d}%", C.DANGER_FILL, C.TEXT) if d else ft.Container()],
                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
                 ft.Text(p["name"], size=26, weight=ft.FontWeight.W_900, color=C.TEXT),
                 self.price_row(p, 22),
@@ -1176,7 +1199,7 @@ class ShumanApp:
             return ft.Container(ft.Text(v, weight=ft.FontWeight.W_700 if bold else None, color=C.TEXT, size=14),
                                 expand=1, padding=10)
 
-        table = ft.Column([ft.Container(ft.Row([cell(h, True) for h in head]), bgcolor=C.SURFACE_2, border_radius=12)]
+        table = ft.Column([ft.Container(ft.Row([cell(h, True) for h in head]), bgcolor=C.SURFACE_2, border_radius=10)]
                           + [ft.Row([cell(v) for v in r]) for r in rows], spacing=2, tight=True)
         dlg = ft.AlertDialog(title=ft.Text("Ҷадвали андозаҳо", weight=ft.FontWeight.W_800, color=C.TEXT),
                              content=ft.Container(table, width=340),
@@ -1252,14 +1275,14 @@ class ShumanApp:
                     self.refresh()
 
             content = card(ft.Row([
-                ft.Container(width=96, height=110, border_radius=18, bgcolor=C.SURFACE_2,
+                ft.Container(width=96, height=110, border_radius=12, bgcolor=C.SURFACE_2,
                              image=ft.DecorationImage(src=image_for(p, item["color"]), fit=ft.ImageFit.COVER),
                              on_click=lambda e: self.go(f"/product/{p['id']}")),
                 ft.Column([
                     ft.Row([ft.Text(p["name"], size=15, weight=ft.FontWeight.W_800, color=C.TEXT, expand=True,
                                     max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
                             ft.Container(ft.Icon(IC.CLOSE_ROUNDED, size=18, color=C.SUB), on_click=remove,
-                                         padding=4, border_radius=12, tooltip="Нест кардан")]),
+                                         padding=4, border_radius=10, tooltip="Нест кардан")]),
                     ft.Row([ft.Container(width=12, height=12, border_radius=6, bgcolor=COLOR_INFO[item["color"]][1],
                                          border=ft.border.all(1, C.BORDER)),
                             ft.Text(f"{COLOR_INFO[item['color']][0]} · {item['size']}", size=12, color=C.SUB)],
@@ -1268,7 +1291,7 @@ class ShumanApp:
                         ft.IconButton(IC.REMOVE_ROUNDED, icon_size=16, icon_color=C.TEXT, on_click=lambda e: set_qty(-1)),
                         qty_t,
                         ft.IconButton(IC.ADD_ROUNDED, icon_size=16, icon_color=C.TEXT, on_click=lambda e: set_qty(1)),
-                    ], tight=True, spacing=0), bgcolor=C.SURFACE_2, border_radius=22, height=40)],
+                    ], tight=True, spacing=0), bgcolor=C.SURFACE_2, border_radius=12, height=40)],
                         alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
                 ], spacing=6, expand=True),
             ], spacing=14, vertical_alignment=ft.CrossAxisAlignment.START), padding=12)
@@ -1277,10 +1300,10 @@ class ShumanApp:
                 content=content, dismiss_direction=ft.DismissDirection.END_TO_START,
                 background=ft.Container(), on_dismiss=remove,
                 secondary_background=ft.Container(
-                    ft.Row([ft.Icon(IC.DELETE_OUTLINE_ROUNDED, color="#FFFFFF"),
-                            ft.Text("Нест кардан", color="#FFFFFF", weight=ft.FontWeight.W_700)],
+                    ft.Row([ft.Icon(IC.DELETE_OUTLINE_ROUNDED, color=C.TEXT),
+                            ft.Text("Нест кардан", color=C.TEXT, weight=ft.FontWeight.W_700)],
                            alignment=ft.MainAxisAlignment.END, spacing=8),
-                    bgcolor=C.DANGER, border_radius=22, padding=ft.padding.only(right=24)),
+                    bgcolor=C.DANGER_FILL, border_radius=12, padding=ft.padding.only(right=24)),
             )
             return row
 
@@ -1290,7 +1313,7 @@ class ShumanApp:
         promo_block = ft.Container()
         if config.PROMO_CODES:
             promo_field = ft.TextField(
-                value=st.promo, hint_text="Рамзи тахфиф", border_radius=26, border_color=C.BORDER, filled=True,
+                value=st.promo, hint_text="Рамзи тахфиф", border_radius=8, border_color=C.BORDER, filled=True,
                 fill_color=C.SURFACE, dense=True, expand=True, color=C.TEXT,
                 capitalization=ft.TextCapitalization.CHARACTERS, prefix_icon=IC.LOCAL_OFFER_OUTLINED)
 
@@ -1369,7 +1392,7 @@ class ShumanApp:
             f["city"] = "Душанбе"
         upd_totals()
         city = ft.Dropdown(label="Шаҳр", value=f["city"], options=[ft.dropdown.Option(c, c) for c in config.CITIES],
-                           border_radius=16, border_color=C.BORDER, expand=True, on_change=on_city, text_size=15)
+                           border_radius=8, border_color=C.BORDER, expand=True, on_change=on_city, text_size=15)
 
         pay_row = ft.Column(spacing=10)
         pay_icons = {"cash": IC.PAYMENTS_OUTLINED, "card": IC.CREDIT_CARD_ROUNDED,
@@ -1379,12 +1402,12 @@ class ShumanApp:
             pay_row.controls = [ft.Container(
                 ft.Row([
                     ft.Container(ft.Icon(pay_icons.get(k, IC.PAYMENTS_OUTLINED), color=C.PRIMARY, size=22), width=44,
-                                 height=44, border_radius=14, bgcolor=C.PRIMARY_SOFT, alignment=ft.alignment.center),
+                                 height=44, border_radius=12, bgcolor=C.PRIMARY_SOFT, alignment=ft.alignment.center),
                     ft.Text(v, size=14, weight=ft.FontWeight.W_700, color=C.TEXT, expand=True),
                     ft.Icon(IC.RADIO_BUTTON_CHECKED_ROUNDED if f["payment"] == k else IC.RADIO_BUTTON_UNCHECKED_ROUNDED,
                             color=C.PRIMARY if f["payment"] == k else C.SUB),
                 ], spacing=12),
-                padding=12, border_radius=18, bgcolor=C.SURFACE, animate=FAST,
+                padding=12, border_radius=12, bgcolor=C.SURFACE, animate=FAST,
                 border=ft.border.all(1.6, C.PRIMARY if f["payment"] == k else C.BORDER),
                 on_click=lambda e, k=k: choose(k), ink=True,
             ) for k, v in config.PAYMENT_METHODS]
@@ -1457,11 +1480,11 @@ class ShumanApp:
 
         def section(ic, head, *controls):
             return card(ft.Column([
-                ft.Row([ft.Icon(ic, color=C.PRIMARY, size=20), text(head, 16, ft.FontWeight.W_800)], spacing=10),
+                ft.Row([ft.Icon(ic, color=C.PRIMARY, size=20), serif(head, 20)], spacing=10),
                 *controls,
             ], spacing=12), padding=16)
 
-        thumbs = ft.Row([ft.Container(width=56, height=64, border_radius=14, bgcolor=C.SURFACE_2,
+        thumbs = ft.Row([ft.Container(width=56, height=64, border_radius=12, bgcolor=C.SURFACE_2,
                                       image=ft.DecorationImage(src=image_for(BY_ID[i["pid"]], i["color"]),
                                                                fit=ft.ImageFit.COVER))
                          for i in st.cart[:8]], spacing=8, scroll=ft.ScrollMode.HIDDEN)
@@ -1591,13 +1614,13 @@ class ShumanApp:
             ft.Container(self.enter(ft.Container(ft.Icon(IC.CHECK_ROUNDED, color=C.ON_PRIMARY, size=58), width=120,
                                                  height=120, border_radius=60, bgcolor=C.PRIMARY,
                                                  alignment=ft.alignment.center,
-                                                 shadow=[ft.BoxShadow(blur_radius=40, color="#40103D2E",
+                                                 shadow=[ft.BoxShadow(blur_radius=30, color=C.SHADOW,
                                                                       offset=ft.Offset(0, 14))]), kind="scale"),
                          alignment=ft.alignment.center),
             self.enter(ft.Text("Ташаккур! Фармоиш қабул шуд", size=24, weight=ft.FontWeight.W_900, color=C.TEXT,
                                text_align=ft.TextAlign.CENTER), 1),
             self.enter(ft.Container(ft.Text(f"№ {order['number']}", size=17, weight=ft.FontWeight.W_800,
-                                            color=C.PRIMARY), bgcolor=C.PRIMARY_SOFT, border_radius=16,
+                                            color=C.PRIMARY), bgcolor=C.PRIMARY_SOFT, border_radius=12,
                                     padding=ft.padding.symmetric(horizontal=18, vertical=10),
                                     alignment=ft.alignment.center), 2),
             ft.Text(info, size=14, color=C.SUB, text_align=ft.TextAlign.CENTER),
@@ -1658,7 +1681,7 @@ class ShumanApp:
             cancelled = status in ("Бекор шуд", "Баргардонида шуд")
             idx = step_index(status)
             first = o["items"][0] if o.get("items") else None
-            thumb = ft.Container(width=60, height=68, border_radius=14, bgcolor=C.SURFACE_2)
+            thumb = ft.Container(width=60, height=68, border_radius=12, bgcolor=C.SURFACE_2)
             fpid = (first or {}).get("pid") or (first or {}).get("product_id")
             if fpid in BY_ID:
                 thumb.image = ft.DecorationImage(src=image_for(BY_ID[fpid], first.get("color")),
@@ -1724,11 +1747,11 @@ class ShumanApp:
                                  f"🕘 {config.WORK_HOURS}" if filled(config.WORK_HOURS) else "",
                                  f"📞 {config.PHONE}" if filled(config.PHONE) else ""] if x]
             dlg = ft.AlertDialog(
-                title=ft.Row([ft.Image(src="logo_light.png" if self.dark else "logo_dark.png", width=30, height=30),
+                title=ft.Row([ft.Image(src="logo_light.png", width=30, height=30),
                               ft.Text(config.BRAND, weight=ft.FontWeight.W_900, color=C.TEXT)], spacing=10),
                 content=ft.Container(ft.Column([ft.Text(config.ABOUT_TEXT, size=14, color=C.TEXT)]
                                                + ([ft.Text("\n".join(lines), size=13, color=C.SUB)] if lines else [])
-                                               + [ft.Text("Версия 2.4", size=12, color=C.SUB)],
+                                               + [ft.Text("Версия 2.5", size=12, color=C.SUB)],
                                                tight=True, spacing=12), width=360),
                 actions=[ft.TextButton("Пӯшидан", on_click=lambda ev: self.page.close(dlg))], bgcolor=C.SURFACE)
             self.page.open(dlg)
@@ -1755,38 +1778,39 @@ class ShumanApp:
         def row(ic, lbl, on_click=None, sub=None, color=None, trailing=None):
             color = color or C.TEXT
             return ft.Container(ft.Row([
-                ft.Container(ft.Icon(ic, color=C.PRIMARY if color == C.TEXT else color, size=20), width=42, height=42,
-                             border_radius=14, bgcolor=C.PRIMARY_SOFT if color == C.TEXT else C.DANGER_SOFT,
+                ft.Container(ft.Icon(ic, color=C.PRIMARY if color == C.TEXT else C.TEXT, size=20), width=42, height=42,
+                             border_radius=8, bgcolor=C.ACCENT_SOFT if color == C.TEXT else C.DANGER_FILL,
                              alignment=ft.alignment.center),
                 ft.Column([ft.Text(lbl, size=15, weight=ft.FontWeight.W_600, color=color)]
                           + ([ft.Text(sub, size=12, color=C.SUB)] if sub else []), spacing=1, expand=True),
                 trailing or ft.Icon(IC.CHEVRON_RIGHT_ROUNDED, color=C.SUB),
             ], spacing=14), padding=ft.padding.symmetric(horizontal=12, vertical=10), on_click=on_click,
-                ink=on_click is not None, border_radius=16)
+                ink=on_click is not None, border_radius=12)
 
         def group(heading, rows_, i):
             rows_ = [r for r in rows_ if r is not None]
             if not rows_:
                 return ft.Container()
-            return self.enter(ft.Column([ft.Text(heading, size=13, weight=ft.FontWeight.W_700, color=C.SUB),
-                                         card(ft.Column(rows_, spacing=2), padding=6)], spacing=8), i)
+            return self.enter(ft.Column(([label(heading)] if heading else [])
+                                        + [card(ft.Column(rows_, spacing=2), padding=6)], spacing=10), i)
 
         header = ft.Container(
-            border_radius=28, padding=22,
+            border_radius=12, padding=22, border=hairline(C.BORDER_FOCUS),
             gradient=ft.LinearGradient(begin=ft.alignment.top_left, end=ft.alignment.bottom_right,
                                        colors=HERO_GRADIENTS[0]),
             content=ft.Row([
-                ft.Container(ft.Text(initials, size=22, weight=ft.FontWeight.W_900, color="#0B2F23") if initials
-                             else ft.Icon(IC.PERSON_ROUNDED, color="#0B2F23", size=30),
-                             width=64, height=64, border_radius=22, bgcolor="#FFFFFF", alignment=ft.alignment.center),
+                ft.Container(ft.Text(initials, size=26, weight=ft.FontWeight.W_600, color=C.ON_PRIMARY,
+                                     font_family=SERIF) if initials
+                             else ft.Icon(IC.PERSON_ROUNDED, color=C.ON_PRIMARY, size=30),
+                             width=64, height=64, border_radius=12, bgcolor=C.PRIMARY, alignment=ft.alignment.center),
                 ft.Column([
-                    ft.Text(name_ or "Меҳмон", size=19, weight=ft.FontWeight.W_800, color="#FFFFFF"),
+                    ft.Text(name_ or "Меҳмон", size=24, weight=ft.FontWeight.W_600, color=C.TEXT, font_family=SERIF),
                     ft.Text((self.cloud.session.get("email") if self.cloud.logged_in else "")
                             or prof.get("phone") or "Барои харид ворид шавед ё маълумотро пур кунед",
-                            size=12, color="#CFE0D6"),
+                            size=12, color=C.SUB),
                 ], spacing=3, expand=True),
-                ft.Container(ft.Icon(IC.EDIT_OUTLINED, color="#FFFFFF", size=20), width=40, height=40,
-                             border_radius=20, bgcolor="#26FFFFFF", alignment=ft.alignment.center, on_click=edit,
+                ft.Container(ft.Icon(IC.EDIT_OUTLINED, color=C.PRIMARY, size=20), width=40, height=40,
+                             border_radius=8, border=hairline(C.BORDER_FOCUS), alignment=ft.alignment.center, on_click=edit,
                              tooltip="Таҳрир"),
             ], spacing=14),
         )
@@ -1803,9 +1827,8 @@ class ShumanApp:
                            ft.Text("Бо Google ё почта — фармоишҳо дар ҳамаи дастгоҳҳо", size=12, color=C.SUB)],
                           spacing=2, expand=True),
                 ft.Container(primary_button("Ворид", lambda e: self.require_login("/profile"), height=44)),
-            ], spacing=12), bgcolor=C.ACCENT_SOFT, border_radius=22, padding=16), 1)
+            ], spacing=12), bgcolor=C.ACCENT_SOFT, border_radius=12, padding=16), 1)
 
-        dark_switch = ft.Switch(value=self.dark, active_color=C.PRIMARY, on_change=lambda e: self.toggle_dark(e.control.value))
         contacts = [
             row(IC.CHAT_OUTLINED, "WhatsApp", lambda e: self.open_url(f"https://wa.me/{config.WHATSAPP}"),
                 config.PHONE if filled(config.PHONE) else None) if filled(config.WHATSAPP) else None,
@@ -1833,7 +1856,6 @@ class ShumanApp:
             group("Барнома", [
                 row(IC.LANGUAGE_ROUNDED, "Забон", lambda e: self.auth.language_sheet(),
                     {c: n for c, n, _s in i18n.LANGS}[i18n.lang()]),
-                row(IC.DARK_MODE_OUTLINED, "Ҳолати торик", None, None, trailing=dark_switch),
                 row(IC.STRAIGHTEN_ROUNDED, "Ҷадвали андозаҳо",
                     lambda e: self.size_guide(PRODUCTS[0] if PRODUCTS else {"category": "tshirts"})),
                 row(IC.INFO_OUTLINE_ROUNDED, f"Дар бораи {config.BRAND}", about),
@@ -1844,8 +1866,8 @@ class ShumanApp:
                 row(IC.CHAT_BUBBLE_OUTLINE_ROUNDED, "Чат бо SHUMAN", lambda e: self.go("/chat"),
                     "Савол диҳед — мо дар ҳамин ҷо ҷавоб медиҳем",
                     trailing=ft.Row([
-                        ft.Container(ft.Text(str(self.chat.unread), size=12, color="#FFFFFF",
-                                             weight=ft.FontWeight.W_800), bgcolor=C.ACCENT, border_radius=12,
+                        ft.Container(ft.Text(str(self.chat.unread), size=12, color=C.ON_PRIMARY,
+                                             weight=ft.FontWeight.W_800), bgcolor=C.ACCENT, border_radius=10,
                                      padding=ft.padding.symmetric(horizontal=8, vertical=3),
                                      visible=self.chat.unread > 0),
                         ft.Icon(IC.CHEVRON_RIGHT_ROUNDED, color=C.SUB)], tight=True, spacing=6)),
@@ -1865,7 +1887,7 @@ class ShumanApp:
         """Саҳифаи тамос: бренд, тугмаҳои занг, WhatsApp, Telegram, Instagram, чат ва суроға."""
         def row(ic, lbl, sub, on_click):
             return ft.Container(ft.Row([
-                ft.Container(ft.Icon(ic, color=C.ACCENT, size=24), width=52, height=52, border_radius=16,
+                ft.Container(ft.Icon(ic, color=C.ACCENT, size=24), width=52, height=52, border_radius=12,
                              bgcolor=C.ACCENT_SOFT, alignment=ft.alignment.center),
                 ft.Column([ft.Text(lbl, size=16, weight=ft.FontWeight.W_700, color=C.TEXT)]
                           + ([ft.Text(sub, size=13, color=C.SUB, max_lines=2)] if sub else []),
@@ -1897,17 +1919,15 @@ class ShumanApp:
         ]
         rows = [r for r in rows if r is not None]
         listing = ft.Container(ft.Column([x for r in rows for x in (r, ft.Divider(height=1, color=C.BORDER))][:-1],
-                                         spacing=0), bgcolor=C.SURFACE, border_radius=26, shadow=shadow(0.5),
+                                         spacing=0), bgcolor=C.SURFACE, border_radius=12, shadow=shadow(0.5),
                                clip_behavior=ft.ClipBehavior.ANTI_ALIAS)
         logo = ft.Container(ft.Image(src="logo_light.png", width=62, height=62), width=124, height=124,
                             border_radius=62, alignment=ft.alignment.center,
-                            gradient=ft.LinearGradient(begin=ft.alignment.top_left, end=ft.alignment.bottom_right,
-                                                       colors=["#1B5A42", "#0B3022"]),
-                            shadow=[ft.BoxShadow(blur_radius=34, color="#400B3022", offset=ft.Offset(0, 12))])
+                            bgcolor=C.SURFACE_2, border=ft.border.all(1, C.BORDER_FOCUS))
         body = self.wrap(
             ft.Container(self.enter(logo, kind="scale"), alignment=ft.alignment.center),
-            self.enter(ft.Text(config.BRAND, size=30, weight=ft.FontWeight.W_900, color=C.TEXT,
-                               text_align=ft.TextAlign.CENTER), 1),
+            self.enter(ft.Text(config.BRAND, size=38, weight=ft.FontWeight.W_600, color=C.TEXT, font_family=SERIF,
+                               text_align=ft.TextAlign.CENTER, style=ft.TextStyle(letter_spacing=3)), 1),
             self.enter(ft.Text(config.ABOUT_TEXT, size=15, color=C.SUB, text_align=ft.TextAlign.CENTER), 2),
             self.enter(listing, 3),
             spacing=16, top=8,
@@ -1920,7 +1940,7 @@ class ShumanApp:
                        ft.Text(value, size=22, weight=ft.FontWeight.W_900, color=C.TEXT),
                        ft.Text(lbl, size=12, color=C.SUB)],
                       horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=2),
-            bgcolor=C.SURFACE, border_radius=22, padding=14, expand=1, on_click=on_click, ink=True, shadow=shadow(0.4))
+            bgcolor=C.SURFACE, border_radius=12, padding=14, expand=1, on_click=on_click, ink=True, shadow=shadow(0.4))
 
     # ----------------------------------------------------------------- errors
     def not_found(self):
@@ -1941,42 +1961,42 @@ class ShumanApp:
 
 
 def build_splash():
-    """Экрани оғоз: ранги бренд, ҳалқаҳои ороишӣ, логотип, ном ва хати бор шудан."""
-    ring = lambda size, w, op: ft.Container(width=size, height=size, border_radius=size / 2,  # noqa: E731
-                                            border=ft.border.all(w, f"#{int(op * 255):02X}F5F0E5"))
+    """Экрани оғоз: эспрессо, ҳалқаҳои биринҷии борик, логотип, номи serif ва хати биринҷӣ."""
+    ring = lambda size, w: ft.Container(width=size, height=size, border_radius=size / 2,  # noqa: E731
+                                        border=ft.border.all(w, "#1AC29B61"))
     logo = ft.Container(
-        ft.Image(src="logo_light.png", width=74, height=74), width=150, height=150, border_radius=75,
-        bgcolor="#14F5F0E5", alignment=ft.alignment.center, scale=0.6, opacity=0,
-        animate_scale=ft.Animation(700, ft.AnimationCurve.EASE_OUT_BACK), animate_opacity=ft.Animation(500),
+        ft.Image(src="logo_light.png", width=70, height=70), width=144, height=144, border_radius=72,
+        bgcolor=C.SURFACE, border=ft.border.all(1, C.BORDER_FOCUS), alignment=ft.alignment.center,
+        scale=0.96, opacity=0, animate_scale=ft.Animation(700, T_EASE), animate_opacity=ft.Animation(600, T_EASE),
     )
-    name = ft.Text(spans=[ft.TextSpan("SHUMAN", ft.TextStyle(color="#FFFFFF")),
-                          ft.TextSpan(".", ft.TextStyle(color="#C4964F"))],
-                   size=40, weight=ft.FontWeight.W_900, opacity=0, offset=ft.Offset(0, 0.3),
-                   animate_opacity=ft.Animation(600), animate_offset=ft.Animation(600, EASE_CUBIC))
-    tag = ft.Text("ЛИБОСИ МАРДОНА  ·  ДУШАНБЕ", size=12, color="#B9C9BF", weight=ft.FontWeight.W_600,
-                  style=ft.TextStyle(letter_spacing=4), opacity=0, animate_opacity=ft.Animation(700))
-    bar = ft.Container(width=0, height=3, border_radius=2,
-                       gradient=ft.LinearGradient(colors=["#C4964F", "#E9D3A8"]),
-                       animate=ft.Animation(1300, ft.AnimationCurve.EASE_IN_OUT))
-    track = ft.Container(ft.Stack([bar]), width=180, height=3, border_radius=2, bgcolor="#22F5F0E5")
+    name = ft.Text(spans=[ft.TextSpan("SHUMAN", ft.TextStyle(color=C.TEXT)),
+                          ft.TextSpan(".", ft.TextStyle(color=C.PRIMARY))],
+                   size=46, weight=ft.FontWeight.W_600, font_family=SERIF, opacity=0, offset=ft.Offset(0, 0.12),
+                   style=ft.TextStyle(letter_spacing=4),
+                   animate_opacity=ft.Animation(650, T_EASE), animate_offset=ft.Animation(650, T_EASE))
+    tag = ft.Text("ЛИБОСИ МАРДОНА  ·  ДУШАНБЕ", size=11, color=C.SUB, weight=ft.FontWeight.W_500,
+                  style=ft.TextStyle(letter_spacing=3.2), opacity=0, animate_opacity=ft.Animation(800, T_EASE))
+    bar = ft.Container(width=0, height=1.5, border_radius=1, bgcolor=C.PRIMARY,
+                       animate=ft.Animation(1300, T_EASE))
+    track = ft.Container(ft.Stack([bar]), width=180, height=1.5, border_radius=1, bgcolor=C.BORDER)
     center = ft.Column([logo, ft.Container(height=26), name, tag, ft.Container(height=30), track],
                        horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=8, tight=True)
     root = ft.Container(
         ft.Stack([
-            ft.Container(ring(420, 28, 0.06), right=-170, top=-150),
-            ft.Container(ring(340, 24, 0.05), left=-170, bottom=-120),
+            ft.Container(ring(420, 1), right=-170, top=-150),
+            ft.Container(ring(340, 1), left=-170, bottom=-120),
             ft.Container(center, alignment=ft.alignment.center, left=0, right=0, top=0, bottom=0),
         ], expand=True),
-        expand=True, opacity=1, animate_opacity=ft.Animation(420, EASE), left=0, top=0, right=0, bottom=0,
+        expand=True, opacity=1, animate_opacity=ft.Animation(420, T_EASE), left=0, top=0, right=0, bottom=0,
         gradient=ft.LinearGradient(begin=ft.alignment.top_left, end=ft.alignment.bottom_right,
-                                   colors=["#145A40", "#0B3022", "#061C14"]),
+                                   colors=[C.SURFACE_2, C.BG, "#0A0907"]),
     )
     parts = {"logo": logo, "name": name, "tag": tag, "bar": bar, "root": root}
     return root, parts
 
 
 async def main(page: ft.Page):
-    page.bgcolor = "#0B3022"
+    page.bgcolor = C.BG
     kv = KV(page)
     await kv.preload()  # дар веб — пеш аз сохтани экран
     app = ShumanApp(page, kv)

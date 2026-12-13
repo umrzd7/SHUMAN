@@ -8,16 +8,18 @@ from . import config, remote
 from .data import CATEGORIES, COLOR_INFO, DEFAULT_PRODUCTS, GARMENTS, TAGS, image_for
 from .state import order_text
 from .sync import NEXT_STATUSES, ORDER_STATUSES, status_label
-from .theme import C, card, chip, field, ghost_button, money, primary_button, shadow, text, title
+from .theme import (EASE, SERIF, C, card, chip, danger_button, field, ghost_button, hairline, label, money,
+                    primary_button, serif, shadow, text, title)
 
 def status_colors(status):
+    """Рангҳои ҳолат — бе сабз: биринҷ, коняк, шампан ва оксблад."""
     return {
-        "Қабул шуд": ("#E3ECF8", "#2B4F86"),
-        "Тасдиқ шуд": (C.PRIMARY_SOFT, C.PRIMARY),
-        "Омода мешавад": (C.PRIMARY_SOFT, C.PRIMARY),
-        "Бастабандӣ шуд": (C.PRIMARY_SOFT, C.PRIMARY),
-        "Дар роҳ": (C.ACCENT_SOFT, "#8A5A1F"),
-        "Расонида шуд": (C.PRIMARY_SOFT, C.SUCCESS),
+        "Қабул шуд": (C.ACCENT_SOFT, C.PRIMARY),
+        "Тасдиқ шуд": (C.SURFACE_2, C.TEXT),
+        "Омода мешавад": (C.SURFACE_2, C.SUB),
+        "Бастабандӣ шуд": (C.SURFACE_2, C.SUB),
+        "Дар роҳ": (C.COGNAC, C.TEXT),
+        "Расонида шуд": (C.SURFACE_2, C.SUCCESS),
         "Бекор шуд": (C.DANGER_SOFT, C.DANGER),
         "Баргардонида шуд": (C.DANGER_SOFT, C.DANGER),
     }.get(status, (C.SURFACE_2, C.TEXT))
@@ -162,18 +164,17 @@ class AdminPanel:
         new_orders = int((st.get("by_status") or {}).get("new", 0))
 
         def tile(value, label_, ic, dark=False, on_click=None, i=0):
-            fg = "#FFFFFF" if dark else C.TEXT
+            fg = C.TEXT
             return app.enter(ft.Container(
                 ft.Column([
-                    ft.Row([ft.Text(str(value), size=26, weight=ft.FontWeight.W_900,
-                                    color=C.ACCENT if dark else C.PRIMARY, max_lines=1, expand=True),
-                            ft.Icon(ic, size=20, color="#99FFFFFF" if dark else C.SUB)]),
-                    ft.Text(label_, size=13, color="#D9E5DE" if dark else C.SUB, max_lines=1,
-                            overflow=ft.TextOverflow.ELLIPSIS),
+                    ft.Row([ft.Text(str(value), size=32, weight=ft.FontWeight.W_600, font_family=SERIF,
+                                    color=C.PRIMARY, max_lines=1, expand=True),
+                            ft.Icon(ic, size=20, color=C.PRIMARY if dark else C.MUTED)]),
+                    ft.Text(label_, size=12, color=C.SUB, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS,
+                            style=ft.TextStyle(letter_spacing=0.3)),
                 ], spacing=4),
-                bgcolor=C.PRIMARY if dark else C.SURFACE, border_radius=22, padding=18, expand=1,
-                shadow=[ft.BoxShadow(blur_radius=24, color="#30103D2E" if dark else C.SHADOW,
-                                     offset=ft.Offset(0, 8))],
+                bgcolor=C.ACCENT_SOFT if dark else C.SURFACE, border_radius=12, padding=18, expand=1,
+                border=hairline(C.BORDER_FOCUS if dark else C.BORDER),
                 on_click=on_click, ink=on_click is not None,
             ), i)
 
@@ -197,22 +198,22 @@ class AdminPanel:
                 ], spacing=10), padding=14, on_click=lambda e: app.go("/admin/products"), ink=True))
 
         add_btn = ft.Container(
-            ft.Row([ft.Icon(IC.ADD_ROUNDED, color="#FFFFFF", size=26),
-                    ft.Text("Илова кардани маҳсулот", size=16, weight=ft.FontWeight.W_800, color="#FFFFFF")],
+            ft.Row([ft.Icon(IC.ADD_ROUNDED, color=C.ON_PRIMARY, size=24),
+                    ft.Text("Илова кардани маҳсулот", size=16, weight=ft.FontWeight.W_600, color=C.ON_PRIMARY,
+                            style=ft.TextStyle(letter_spacing=0.3))],
                    alignment=ft.MainAxisAlignment.CENTER, spacing=10),
-            height=60, border_radius=30, bgcolor=C.ACCENT, ink=True,
-            shadow=[ft.BoxShadow(blur_radius=22, color="#40C4964F", offset=ft.Offset(0, 8))],
+            height=56, border_radius=8, bgcolor=C.PRIMARY, ink=True, animate_scale=ft.Animation(140, EASE),
             on_click=lambda e: self.open_editor("new"), visible=self.cloud.is_admin)
 
         def row(ic, lbl, route, sub=None, badge_n=0, danger=False):
             return ft.Container(ft.Row([
-                ft.Container(ft.Icon(ic, size=22, color=C.DANGER if danger else C.ACCENT), width=48, height=48,
-                             border_radius=16, bgcolor=C.DANGER_SOFT if danger else C.ACCENT_SOFT,
+                ft.Container(ft.Icon(ic, size=22, color=C.TEXT if danger else C.PRIMARY), width=46, height=46,
+                             border_radius=8, bgcolor=C.DANGER_FILL if danger else C.ACCENT_SOFT,
                              alignment=ft.alignment.center),
                 ft.Column([ft.Text(lbl, size=16, weight=ft.FontWeight.W_700, color=C.DANGER if danger else C.TEXT)]
                           + ([ft.Text(sub, size=12, color=C.SUB)] if sub else []), spacing=1, expand=True),
-                ft.Container(ft.Text(str(badge_n), size=12, color="#FFFFFF", weight=ft.FontWeight.W_800),
-                             bgcolor=C.ACCENT, border_radius=12, visible=badge_n > 0,
+                ft.Container(ft.Text(str(badge_n), size=12, color=C.ON_PRIMARY, weight=ft.FontWeight.W_700),
+                             bgcolor=C.ACCENT, border_radius=10, visible=badge_n > 0,
                              padding=ft.padding.symmetric(horizontal=8, vertical=3)),
                 ft.Icon(IC.CHEVRON_RIGHT_ROUNDED, color=C.SUB),
             ], spacing=14), padding=ft.padding.symmetric(horizontal=16, vertical=12), ink=True,
@@ -231,7 +232,7 @@ class AdminPanel:
         rows += [row(IC.LOCK_OUTLINE, "Иваз кардани парол", "/account"),
                  row(IC.LOGOUT_ROUNDED, "Баромадан", self.logout, danger=True)]
         menu = ft.Container(ft.Column([x for r in rows for x in (r, ft.Divider(height=1, color=C.BORDER))][:-1],
-                                      spacing=0), bgcolor=C.SURFACE, border_radius=24, shadow=shadow(0.5),
+                                      spacing=0), bgcolor=C.SURFACE, border_radius=12, border=hairline(),
                             clip_behavior=ft.ClipBehavior.ANTI_ALIAS)
 
         def reload(e=None):
@@ -266,7 +267,7 @@ class AdminPanel:
         if owner:
             roles.insert(0, ("super_admin", "Супер-админ — ҳама чиз, ба ҷуз соҳиб"))
         role_dd = ft.Dropdown(value=roles[-1][0], options=[ft.dropdown.Option(k, v) for k, v in roles],
-                              border_radius=14, border_color=C.BORDER, label="Нақш")
+                              border_radius=8, border_color=C.BORDER, label="Нақш")
 
         def add(e):
             v = (email.value or "").strip()
@@ -408,7 +409,7 @@ class AdminPanel:
         return ft.Container(ft.Column([
             ft.Text(value, size=17, weight=ft.FontWeight.W_900, color=C.PRIMARY, max_lines=1),
             ft.Text(label, size=12, color=C.SUB)], spacing=2, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
-            bgcolor=C.SURFACE, border_radius=16, border=ft.border.all(1, C.BORDER), padding=12, expand=1)
+            bgcolor=C.SURFACE, border_radius=12, border=ft.border.all(1, C.BORDER), padding=12, expand=1)
 
     def set_filter(self, s):
         self.status_filter = s
@@ -441,11 +442,11 @@ class AdminPanel:
         code = o.get("status_code") or "new"
         choices = [code] + NEXT_STATUSES.get(code, [])
         status = ft.Dropdown(value=code, options=[ft.dropdown.Option(k, status_label(k)) for k in choices],
-                             label="Ҳолат", border_radius=12, border_color=C.BORDER, width=300,
+                             label="Ҳолат", border_radius=8, border_color=C.BORDER, width=300,
                              disabled=len(choices) == 1)
         paid = o.get("payment_status") == "paid"
         amount = ft.TextField(label="Пули гирифташуда (смн)", value=str(o.get("amount_collected") or o.get("total") or 0),
-                              keyboard_type=ft.KeyboardType.NUMBER, border_radius=12, border_color=C.BORDER, width=300,
+                              keyboard_type=ft.KeyboardType.NUMBER, border_radius=8, border_color=C.BORDER, width=300,
                               visible=code not in ("cancelled", "returned"))
         digits = "".join(ch for ch in str(c.get("phone", "")) if ch.isdigit())
         if len(digits) == 9:
@@ -508,9 +509,13 @@ class AdminPanel:
             on_yes()
 
         dlg = ft.AlertDialog(
-            title=ft.Text(heading), content=ft.Text(body), bgcolor=C.SURFACE,
-            actions=[ft.TextButton("Не", on_click=lambda e: self.page.close(dlg)),
-                     ft.TextButton("Ҳа", on_click=yes, style=ft.ButtonStyle(color=C.DANGER))],
+            modal=True,
+            title=ft.Text(heading, font_family=SERIF, size=24, weight=ft.FontWeight.W_600, color=C.TEXT),
+            content=ft.Text(body, color=C.SUB, size=14),
+            bgcolor=C.SURFACE, shape=ft.RoundedRectangleBorder(radius=12),
+            actions=[ghost_button("Бекор", lambda e: self.page.close(dlg), height=44),
+                     danger_button("Тасдиқ", yes, height=44)],
+            actions_alignment=ft.MainAxisAlignment.END,
         )
         self.page.open(dlg)
 
@@ -532,7 +537,7 @@ class AdminPanel:
             ], spacing=10)))
         for p in products or []:
             items.append(card(ft.Row([
-                ft.Container(width=64, height=64, border_radius=12, bgcolor=C.SURFACE_2,
+                ft.Container(width=64, height=64, border_radius=10, bgcolor=C.SURFACE_2,
                              image=ft.DecorationImage(src=image_for(p), fit=ft.ImageFit.COVER)),
                 ft.Column([
                     ft.Text(p["name"], weight=ft.FontWeight.W_700, color=C.TEXT, max_lines=1,
@@ -597,7 +602,7 @@ class AdminPanel:
             except (TypeError, ValueError):
                 return 5.0
 
-        preview = ft.Container(width=120, height=120, border_radius=16, bgcolor=C.SURFACE_2)
+        preview = ft.Container(width=120, height=120, border_radius=12, bgcolor=C.SURFACE_2)
 
         def update_preview():
             fake = {**f, "colors": f["colors"] or ["black"]}
@@ -656,10 +661,10 @@ class AdminPanel:
         sort = field("Тартиб (рақами хурд — аввал)", str(f.get("sort", 100)), setv("sort", to_int), IC.SORT,
                      ft.KeyboardType.NUMBER)
 
-        category = ft.Dropdown(label="Категория", value=f["category"], border_radius=14, border_color=C.BORDER,
+        category = ft.Dropdown(label="Категория", value=f["category"], border_radius=8, border_color=C.BORDER,
                                expand=True, on_change=setv("category"),
                                options=[ft.dropdown.Option(c["id"], c["name"]) for c in CATEGORIES if c["id"] != "all"])
-        garment = ft.Dropdown(label="Расми намуна", value=f["garment"], border_radius=14, border_color=C.BORDER,
+        garment = ft.Dropdown(label="Расми намуна", value=f["garment"], border_radius=8, border_color=C.BORDER,
                               expand=True, on_change=setv("garment"),
                               options=[ft.dropdown.Option(g, n) for g, n in GARMENTS])
 
@@ -673,7 +678,7 @@ class AdminPanel:
                                          border=ft.border.all(1, C.BORDER)),
                             ft.Text(label, size=12, color=C.ON_PRIMARY if c in f["colors"] else C.TEXT)], tight=True, spacing=6),
                     bgcolor=C.PRIMARY if c in f["colors"] else C.SURFACE, border=ft.border.all(1, C.PRIMARY if c in f["colors"] else C.BORDER),
-                    border_radius=20, padding=ft.padding.symmetric(horizontal=10, vertical=7),
+                    border_radius=12, padding=ft.padding.symmetric(horizontal=10, vertical=7),
                     on_click=lambda e, c=c: toggle(f["colors"], c, build_colors),
                 ) for c, (label, hexv) in COLOR_INFO.items()
             ]
@@ -713,7 +718,7 @@ class AdminPanel:
                     k = stock_key(c, z)
                     f["_stock"].setdefault(k, 10)
                     tf = ft.TextField(value=str(f["_stock"][k]), width=70, height=44, text_size=14, dense=True,
-                                      keyboard_type=ft.KeyboardType.NUMBER, border_radius=10, label=z,
+                                      keyboard_type=ft.KeyboardType.NUMBER, border_radius=8, label=z,
                                       border_color=C.BORDER, content_padding=ft.padding.symmetric(horizontal=8,
                                                                                                 vertical=6))
 
@@ -751,6 +756,7 @@ class AdminPanel:
         STEPS = ["Асосӣ", "Тафсилот", "Акс", "Нашр"]
 
         def go_step(n):
+            f["_dir"] = "right" if n > f.get("_step", 1) else "left"
             f["_step"] = n
             app.refresh()
 
@@ -822,19 +828,28 @@ class AdminPanel:
                 done_ = i < step
                 on = i == step
                 cells.append(ft.Container(ft.Column([
-                    ft.Container(ft.Icon(IC.CHECK_ROUNDED, size=18, color="#FFFFFF") if done_ else
-                                 ft.Text(str(i), size=15, weight=ft.FontWeight.W_800,
-                                         color="#FFFFFF" if on else C.SUB),
-                                 width=38, height=38, border_radius=19, alignment=ft.alignment.center,
-                                 bgcolor=C.ACCENT if (on or done_) else C.SURFACE_2, animate=FAST),
-                    ft.Text(lbl, size=12, weight=ft.FontWeight.W_700 if on else ft.FontWeight.W_500,
-                            color=C.PRIMARY if on else C.SUB),
+                    ft.Container(ft.Icon(IC.CHECK_ROUNDED, size=16, color=C.ON_PRIMARY) if done_ else
+                                 ft.Text(str(i), size=16, weight=ft.FontWeight.W_600, font_family=SERIF,
+                                         color=C.ON_PRIMARY if on else C.MUTED),
+                                 width=34, height=34, border_radius=8, alignment=ft.alignment.center,
+                                 bgcolor=C.PRIMARY if (on or done_) else None,
+                                 border=hairline(C.PRIMARY if (on or done_) else C.BORDER), animate=FAST),
+                    ft.Text(lbl.upper(), size=10, weight=ft.FontWeight.W_600,
+                            color=C.PRIMARY if on else C.MUTED, style=ft.TextStyle(letter_spacing=1.4)),
                 ], spacing=6, horizontal_alignment=ft.CrossAxisAlignment.CENTER), expand=1,
                     on_click=(lambda e, i=i: go_step(i)) if i < step else None))
-            return ft.Row(cells, spacing=4)
+            # хати биринҷии пешрафт — ҳамон идора байни қадамҳо мемонад, бинобар ин нарм дароз мешавад
+            track_w = min(app.width, 760) - 36
+            bar = getattr(self, "_step_bar", None)
+            if bar is None:
+                bar = self._step_bar = ft.Container(height=1.5, bgcolor=C.PRIMARY, width=0,
+                                                    animate=ft.Animation(240, EASE))
+            bar.width = max(0, track_w * step / len(STEPS))
+            track = ft.Container(ft.Stack([bar]), height=1.5, bgcolor=C.BORDER, width=track_w)
+            return ft.Column([ft.Row(cells, spacing=4), track], spacing=12)
 
         def section(title_, *ctrls):
-            return ft.Column([text(title_, 14, ft.FontWeight.W_800)] + list(ctrls), spacing=8)
+            return ft.Column([label(title_)] + list(ctrls), spacing=10)
 
         if step == 1:
             content = [section("Ном", name), section("Категория", ft.Row([category])),
@@ -862,7 +877,7 @@ class AdminPanel:
             total = sum(v for k, v in f["_stock"].items()
                         if k.split("|", 1)[0] in f["colors"] and k.split("|", 1)[1] in f["sizes"])
             content = [card(ft.Row([
-                ft.Container(width=96, height=96, border_radius=18, bgcolor=C.SURFACE_2, image=preview.image),
+                ft.Container(width=96, height=96, border_radius=12, bgcolor=C.SURFACE_2, image=preview.image),
                 ft.Column([
                     ft.Text(f.get("name") or "—", size=16, weight=ft.FontWeight.W_800, color=C.TEXT, max_lines=2),
                     ft.Text(money(f.get("price") or 0), size=15, weight=ft.FontWeight.W_800, color=C.PRIMARY),
@@ -873,7 +888,9 @@ class AdminPanel:
             if not is_new:
                 content.append(ghost_button("Нест кардани маҳсулот", remove, IC.DELETE_OUTLINE, color=C.DANGER))
 
-        body = app.wrap(stepper(), *[app.enter(c, i) for i, c in enumerate(content)], spacing=16, top=4)
+        direction = f.pop("_dir", None)
+        body = app.wrap(stepper(), *[app.enter(c, i, kind=direction or "slide") for i, c in enumerate(content)],
+                        spacing=18, top=4)
         if step < 4:
             nxt = primary_button("Минбаъд", lambda e: validate(step) and go_step(step + 1),
                                  IC.ARROW_FORWARD_ROUNDED, expand=True)

@@ -6,7 +6,7 @@ import re
 import flet as ft
 
 from . import i18n, remote
-from .theme import FAST, NORMAL, SPRING, C, card, field, primary_button, shadow
+from .theme import FAST, HERO_GRADIENTS, NORMAL, SERIF, SPRING, C, card, field, hairline, primary_button, shadow
 
 EMAIL_RX = re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
 EASE = ft.AnimationCurve.EASE_OUT_CUBIC
@@ -125,7 +125,7 @@ class AuthScreens:
         return ft.Container(
             ft.Row([ft.Icon(self.app.IC.LANGUAGE_ROUNDED, size=18, color=C.PRIMARY),
                     ft.Text(code, size=13, weight=ft.FontWeight.W_800, color=C.PRIMARY)], spacing=6, tight=True),
-            padding=ft.padding.symmetric(horizontal=12, vertical=8), border_radius=20, bgcolor=C.PRIMARY_SOFT,
+            padding=ft.padding.symmetric(horizontal=12, vertical=8), border_radius=12, bgcolor=C.PRIMARY_SOFT,
             on_click=lambda e: self.language_sheet(), ink=True, tooltip="Забон",
         )
 
@@ -143,7 +143,7 @@ class AuthScreens:
                 ft.Row([
                     ft.Container(ft.Text(short, size=12, weight=ft.FontWeight.W_900,
                                          color=C.ON_PRIMARY if on else C.PRIMARY),
-                                 width=40, height=40, border_radius=14, alignment=ft.alignment.center,
+                                 width=40, height=40, border_radius=12, alignment=ft.alignment.center,
                                  bgcolor=C.PRIMARY if on else C.PRIMARY_SOFT),
                     # номи забон бо худи ҳамон забон навишта мешавад ва тарҷума намешавад
                     ft.Text(name, size=16, weight=ft.FontWeight.W_700 if on else ft.FontWeight.W_500, color=C.TEXT,
@@ -151,7 +151,7 @@ class AuthScreens:
                     ft.Icon(app.IC.CHECK_CIRCLE_ROUNDED if on else app.IC.CIRCLE_OUTLINED,
                             color=C.PRIMARY if on else C.BORDER),
                 ], spacing=14),
-                padding=ft.padding.symmetric(horizontal=14, vertical=12), border_radius=18,
+                padding=ft.padding.symmetric(horizontal=14, vertical=12), border_radius=12,
                 bgcolor=C.SURFACE_2 if on else None, on_click=lambda e, c=code: pick(c), ink=True, animate=FAST,
             ))
         sheet = ft.BottomSheet(
@@ -181,7 +181,7 @@ class AuthScreens:
         if action:
             items.append(ft.Row([ft.TextButton(action[0], on_click=action[1], style=ft.ButtonStyle(color=color))],
                                 alignment=ft.MainAxisAlignment.END))
-        box = ft.Container(ft.Column(items, spacing=4, tight=True), bgcolor=soft, border_radius=16,
+        box = ft.Container(ft.Column(items, spacing=4, tight=True), bgcolor=soft, border_radius=12,
                            padding=ft.padding.only(left=14, right=10, top=12, bottom=6 if action else 12),
                            border=ft.border.all(1, color + "33"))
         return self.app.enter(box, 0)
@@ -218,8 +218,8 @@ class AuthScreens:
                 ft.Image(src="google.png", width=22, height=22, fit=ft.ImageFit.CONTAIN),
                 ft.Text("Идома бо Google", size=15, weight=ft.FontWeight.W_700, color=C.TEXT),
             ], alignment=ft.MainAxisAlignment.CENTER, spacing=12),
-            bgcolor=C.SURFACE, border_radius=28, height=56, on_click=lambda e: self.google(), ink=True,
-            border=ft.border.all(1.2, C.BORDER), animate=FAST,
+            bgcolor=C.SURFACE, border_radius=8, height=52, on_click=lambda e: self.google(), ink=True,
+            border=ft.border.all(1, C.BORDER), animate=FAST,
         )
 
     def _divider(self, text_):
@@ -254,7 +254,7 @@ class AuthScreens:
         bars = [ft.Container(height=5, border_radius=3, expand=1, bgcolor=C.SURFACE_2, animate=NORMAL)
                 for _ in range(4)]
         hint = ft.Text("", size=12, color=C.SUB)
-        colors = ["#C0392B", "#D9822B", "#C9A227", "#2E8B57"]
+        colors = [C.DANGER, C.COGNAC, C.PRIMARY, C.SUCCESS]  # оксблад → коняк → биринҷ → шампан
         names = ["Заиф", "Миёна", "Хуб", "Қавӣ"]
 
         def paint():
@@ -296,15 +296,15 @@ class AuthScreens:
         app = self.app
         if icon_name:
             mark = ft.Container(ft.Icon(getattr(app.IC, icon_name), size=40, color=C.PRIMARY), width=88, height=88,
-                                border_radius=30, bgcolor=C.PRIMARY_SOFT, alignment=ft.alignment.center)
+                                border_radius=12, bgcolor=C.PRIMARY_SOFT, alignment=ft.alignment.center)
         else:
-            mark = ft.Container(ft.Image(src="logo_light.png" if app.dark else "logo_dark.png", width=44, height=44),
-                                width=84, height=84, border_radius=28, bgcolor=C.SURFACE, shadow=shadow(0.6),
-                                alignment=ft.alignment.center)
+            mark = ft.Container(ft.Image(src="logo_light.png", width=44, height=44),
+                                width=84, height=84, border_radius=42, bgcolor=C.SURFACE,
+                                border=ft.border.all(1, C.BORDER_FOCUS), alignment=ft.alignment.center)
         return ft.Column([
             ft.Container(app.enter(mark, kind="scale"), alignment=ft.alignment.center),
-            app.enter(ft.Text(title_, size=26, weight=ft.FontWeight.W_900, color=C.TEXT,
-                              text_align=ft.TextAlign.CENTER), 1),
+            app.enter(ft.Text(title_, size=32, weight=ft.FontWeight.W_600, color=C.TEXT, font_family=SERIF,
+                              text_align=ft.TextAlign.CENTER, style=ft.TextStyle(letter_spacing=-0.3)), 1),
             app.enter(ft.Text(sub, size=14, color=C.SUB, text_align=ft.TextAlign.CENTER), 2),
         ], spacing=10, horizontal_alignment=ft.CrossAxisAlignment.CENTER)
 
@@ -314,12 +314,12 @@ class AuthScreens:
         def tab(label_, on, mode):
             return ft.Container(
                 ft.Text(label_, size=14, weight=ft.FontWeight.W_700, color=C.ON_PRIMARY if on else C.SUB),
-                expand=1, height=44, border_radius=22, alignment=ft.alignment.center,
+                expand=1, height=42, border_radius=6, alignment=ft.alignment.center,
                 bgcolor=C.PRIMARY if on else None, animate=NORMAL, on_click=lambda e: self.set_mode(mode),
             )
 
         return ft.Container(ft.Row([tab("Ворид шудан", not signup, "login"), tab("Бақайдгирӣ", signup, "signup")],
-                                   spacing=4), bgcolor=C.SURFACE_2, border_radius=26, padding=4)
+                                   spacing=4), bgcolor=C.SURFACE, border=hairline(), border_radius=8, padding=3)
 
     # ---------------------------------------------------------------- login
     def _login(self):
@@ -460,7 +460,7 @@ class AuthScreens:
         IC = app.IC
         em = self.form["email"].strip().lower()
         label_ = ft.Text(self._resend_label(), size=15, weight=ft.FontWeight.W_700, color=C.PRIMARY)
-        resend_btn = ft.Container(label_, height=52, border_radius=26, alignment=ft.alignment.center,
+        resend_btn = ft.Container(label_, height=52, border_radius=8, alignment=ft.alignment.center,
                                   bgcolor=C.PRIMARY_SOFT, ink=True, disabled=self.cooldown > 0,
                                   opacity=0.5 if self.cooldown > 0 else 1, animate_opacity=FAST)
         resend_btn.on_click = lambda e: self.resend(em, label_, resend_btn)
@@ -546,7 +546,7 @@ class AuthScreens:
         IC = app.IC
         em = self.form["email"].strip().lower()
         label_ = ft.Text(self._resend_label(), size=15, weight=ft.FontWeight.W_700, color=C.PRIMARY)
-        again = ft.Container(label_, height=52, border_radius=26, alignment=ft.alignment.center,
+        again = ft.Container(label_, height=52, border_radius=8, alignment=ft.alignment.center,
                              bgcolor=C.PRIMARY_SOFT, ink=True, disabled=self.cooldown > 0,
                              opacity=0.5 if self.cooldown > 0 else 1, animate_opacity=FAST)
 
@@ -627,32 +627,34 @@ class AuthScreens:
         email_ = s.get("email", "")
         google = s.get("provider") == "google"
         initials = "".join(w[0] for w in name_.split()[:2]).upper() or (email_[:1].upper() or "?")
-        avatar = ft.Container(width=72, height=72, border_radius=36, bgcolor="#FFFFFF", alignment=ft.alignment.center,
-                              content=ft.Text(initials, size=24, weight=ft.FontWeight.W_900, color="#0B3022"))
+        avatar = ft.Container(width=72, height=72, border_radius=36, bgcolor=C.PRIMARY, alignment=ft.alignment.center,
+                              border=ft.border.all(1, C.ON_PRIMARY),
+                              content=ft.Text(initials, size=28, weight=ft.FontWeight.W_600, color=C.ON_PRIMARY,
+                                              font_family=SERIF))
         if s.get("avatar"):
             avatar.image = ft.DecorationImage(src=s["avatar"], fit=ft.ImageFit.COVER)
             avatar.content = None
 
         def badge_(text_, ic):
-            return ft.Container(ft.Row([ft.Icon(ic, size=14, color="#FFFFFF"),
-                                        ft.Text(text_, size=11, weight=ft.FontWeight.W_700, color="#FFFFFF")],
+            return ft.Container(ft.Row([ft.Icon(ic, size=14, color=C.PRIMARY),
+                                        ft.Text(text_, size=11, weight=ft.FontWeight.W_600, color=C.PRIMARY)],
                                        spacing=4, tight=True),
-                                bgcolor="#26FFFFFF", border_radius=10,
+                                border=hairline(C.BORDER_FOCUS), border_radius=6,
                                 padding=ft.padding.symmetric(horizontal=8, vertical=4))
 
         header = ft.Container(
             ft.Column([
                 avatar,
-                ft.Text(name_ or "Корбар", size=20, weight=ft.FontWeight.W_800, color="#FFFFFF",
+                ft.Text(name_ or "Корбар", size=26, weight=ft.FontWeight.W_600, color=C.TEXT, font_family=SERIF,
                         text_align=ft.TextAlign.CENTER),
-                ft.Text(email_, size=13, color="#CFE0D6", data="no-i18n"),
+                ft.Text(email_, size=13, color=C.SUB, data="no-i18n"),
                 ft.Row([badge_("Google" if google else "Почта", IC.ACCOUNT_CIRCLE_OUTLINED),
                         badge_("Тасдиқшуда", IC.VERIFIED_ROUNDED)],
                        alignment=ft.MainAxisAlignment.CENTER, spacing=8),
             ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=8),
             gradient=ft.LinearGradient(begin=ft.alignment.top_left, end=ft.alignment.bottom_right,
-                                       colors=["#0B3022", "#1A5A41"]),
-            border_radius=28, padding=24,
+                                       colors=HERO_GRADIENTS[0]),
+            border_radius=12, padding=24, border=hairline(C.BORDER_FOCUS),
         )
 
         # ном
@@ -733,13 +735,13 @@ class AuthScreens:
             color = C.DANGER if danger else C.TEXT
             return ft.Container(ft.Row([
                 ft.Container(ft.Icon(ic, color=C.DANGER if danger else C.PRIMARY, size=20), width=42, height=42,
-                             border_radius=14, bgcolor=C.DANGER_SOFT if danger else C.PRIMARY_SOFT,
+                             border_radius=12, bgcolor=C.DANGER_SOFT if danger else C.PRIMARY_SOFT,
                              alignment=ft.alignment.center),
                 ft.Column([ft.Text(lbl, size=15, weight=ft.FontWeight.W_600, color=color)]
                           + ([ft.Text(sub, size=12, color=C.SUB)] if sub else []), spacing=1, expand=True),
                 trailing or ft.Icon(IC.CHEVRON_RIGHT_ROUNDED, color=C.SUB),
             ], spacing=14), padding=ft.padding.symmetric(horizontal=12, vertical=10), on_click=on_click, ink=True,
-                border_radius=16)
+                border_radius=12)
 
         lang_name = {c: n for c, n, _s in i18n.LANGS}[i18n.lang()]
         actions = card(ft.Column([

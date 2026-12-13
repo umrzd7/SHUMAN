@@ -33,6 +33,7 @@ jobs:
       - run: pip install flet==${{ env.FLET_VERSION }}
       - run: python tests/smoke_test.py
       - run: python tests/i18n_test.py
+      - run: python tools/check_no_green.py
 
   apk:
     name: Android APK
@@ -54,11 +55,13 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ runner.os }}-${{ env.FLET_VERSION }}
       - run: pip install flet==${{ env.FLET_VERSION }}
+      - name: Ҳарфҳо (Cormorant Garamond)
+        run: pip install fonttools && python tools/fetch_fonts.py
       - name: flet build apk
         # Такрор ҳангоми хатои шабака (масалан 429 аз Gradle)
         run: |
           for i in 1 2 3; do
-            flet build apk --build-version 2.4.${{ github.run_number }} --build-number ${{ github.run_number }} -v && break
+            flet build apk --build-version 2.5.${{ github.run_number }} --build-number ${{ github.run_number }} -v && break
             echo "Кӯшиши $i нашуд, интизорӣ..."; sleep 90
           done
           ls build/apk/*.apk
@@ -82,11 +85,13 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - run: pip install flet==${{ env.FLET_VERSION }}
+      - name: Ҳарфҳо (Cormorant Garamond)
+        run: pip install fonttools && python tools/fetch_fonts.py
       - name: flet build windows
         shell: bash
         run: |
           for i in 1 2 3; do
-            flet build windows --build-version 2.4.${{ github.run_number }} --build-number ${{ github.run_number }} -v && break
+            flet build windows --build-version 2.5.${{ github.run_number }} --build-number ${{ github.run_number }} -v && break
             echo "retry $i"; sleep 90
           done
           ls build/windows
@@ -114,6 +119,8 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - run: pip install flet==${{ env.FLET_VERSION }}
+      - name: Ҳарфҳо (Cormorant Garamond)
+        run: pip install fonttools && python tools/fetch_fonts.py
       - name: flet build web
         run: flet build web --base-url ${{ github.event.repository.name }} --route-url-strategy hash -v
       - name: Саҳифаҳои воридшавӣ ва махфият
@@ -140,8 +147,8 @@ jobs:
       - run: ls -la dist
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.4.${{ github.run_number }}
-          name: SHUMAN v2.4.${{ github.run_number }}
+          tag_name: v2.5.${{ github.run_number }}
+          name: SHUMAN v2.5.${{ github.run_number }}
           make_latest: true
           body: |
             **SHUMAN — мағозаи либоси мардона**
