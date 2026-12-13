@@ -217,6 +217,7 @@ class _ProductEditorState extends State<ProductEditor> {
   List<String> _tags = [];
   bool _active = true;
   String _image = '';
+  List<String> _images = []; // аксҳои иловагӣ (галерея дар саҳифаи маҳсулот)
   Map<String, dynamic> _row = {};
   final Map<String, TextEditingController> _stock = {};
   bool _loading = false;
@@ -270,6 +271,7 @@ class _ProductEditorState extends State<ProductEditor> {
         _tags = toList(r['tags']);
         _active = r['active'] != false;
         _image = '${r['image_url'] ?? ''}'.trim();
+        _images = toList(r['images']);
         for (final v in (res[1] as List)) {
           final m = v as Map;
           _ctrl('${m['color']}|${m['size']}').text = '${asInt(m['stock'])}';
@@ -292,7 +294,8 @@ class _ProductEditorState extends State<ProductEditor> {
     if (!_dirty) setState(() => _dirty = true);
   }
 
-  Future<void> _pickImage() async {
+  /// main: true — акси асосӣ; false — ба галерея илова мешавад.
+  Future<void> _pickImage({bool main = true}) async {
     final file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, maxHeight: 1600, imageQuality: 85);
     if (file == null || !mounted) return;
     setState(() => _uploading = true);
@@ -307,7 +310,11 @@ class _ProductEditorState extends State<ProductEditor> {
       final url = _db.storage.from('products').getPublicUrl(path);
       if (!mounted) return;
       setState(() {
-        _image = url;
+        if (main) {
+          _image = url;
+        } else {
+          _images = [..._images, url];
+        }
         _dirty = true;
       });
       toast(context, 'Акс бор шуд');
@@ -351,6 +358,7 @@ class _ProductEditorState extends State<ProductEditor> {
       'sizes': _sizes,
       'tags': _tags,
       'image_url': _image,
+      'images': _images,
       'active': _active,
       'sort': int.tryParse(_sort.text.trim()) ?? 100,
       'updated_at': DateTime.now().toUtc().toIso8601String(),
@@ -406,6 +414,8 @@ class _ProductEditorState extends State<ProductEditor> {
                 onChanged: _touch,
                 child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
                   _imageBox(),
+                  const SizedBox(height: 12),
+                  _gallery(),
                   const SizedBox(height: 18),
                   AdminSection('Ном', [
                     AdminField(_name, 'Ном (тоҷикӣ) *', icon: Icons.title_rounded,
@@ -520,6 +530,67 @@ class _ProductEditorState extends State<ProductEditor> {
               child: const Text('Хориҷ кардани акс', style: TextStyle(color: C.danger)),
             ),
         ]),
+      ),
+    ]);
+  }
+
+  Widget _gallery() {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Аксҳои иловагӣ (мизоҷ варақ мезанад)', style: TextStyle(color: C.sub, fontSize: 12)),
+      const SizedBox(height: 8),
+      SizedBox(
+        height: 84,
+        child: ReorderableListView(
+          scrollDirection: Axis.horizontal,
+          buildDefaultDragHandles: true,
+          onReorder: (a, b) => setState(() {
+            if (b > a) b--;
+            final x = _images.removeAt(a);
+            _images.insert(b, x);
+            _dirty = true;
+          }),
+          footer: Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: InkWell(
+              onTap: _uploading ? null : () => _pickImage(main: false),
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                width: 74,
+                height: 84,
+                decoration: BoxDecoration(border: Border.all(color: C.borderFocus), borderRadius: BorderRadius.circular(10)),
+                child: Icon(_uploading ? Icons.hourglass_top_rounded : Icons.add_photo_alternate_outlined, color: C.primary),
+              ),
+            ),
+          ),
+          children: [
+            for (var i = 0; i < _images.length; i++)
+              Padding(
+                key: ValueKey('img-$i-${_images[i]}'),
+                padding: const EdgeInsets.only(right: 8),
+                child: Stack(children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: SizedBox(width: 74, height: 84, child: ProductImage(_images[i])),
+                  ),
+                  Positioned(
+                    top: 2,
+                    right: 2,
+                    child: GestureDetector(
+                      onTap: () => setState(() {
+                        _images = [..._images]..removeAt(i);
+                        _dirty = true;
+                      }),
+                      child: Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                        child: const Icon(Icons.close_rounded, size: 14, color: Colors.white),
+                      ),
+                    ),
+                  ),
+                ]),
+              ),
+          ],
+        ),
       ),
     ]);
   }

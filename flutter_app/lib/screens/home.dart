@@ -49,7 +49,8 @@ class HomeTab extends StatelessWidget {
         ),
         ProductGrid(hits.isEmpty ? s.products.take(8).toList() : hits),
         SliverToBoxAdapter(child: _Perks()),
-        const SliverToBoxAdapter(child: SizedBox(height: 120)),
+        SliverToBoxAdapter(child: _Footer(s)),
+        const SliverToBoxAdapter(child: SizedBox(height: 110)),
       ]),
     );
   }
@@ -116,6 +117,41 @@ class HomeTab extends StatelessWidget {
       ));
     }
     return out;
+  }
+}
+
+/// Поёни саҳифа: шабакаҳо, саҳифаҳои ҳуқуқӣ, ©.
+class _Footer extends StatelessWidget {
+  final Store s;
+  const _Footer(this.s);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 28, 18, 0),
+      child: Column(children: [
+        const Divider(color: C.border),
+        const SizedBox(height: 18),
+        Text('SHUMAN', style: serifStyle(26).copyWith(letterSpacing: 6)),
+        const SizedBox(height: 4),
+        T('Либоси мардона · Душанбе', style: const TextStyle(color: C.sub, fontSize: 12)),
+        const SizedBox(height: 16),
+        SocialRow(s),
+        const SizedBox(height: 14),
+        Wrap(alignment: WrapAlignment.center, spacing: 4, children: [
+          TextButton(
+              onPressed: () => Navigator.pushNamed(context, '/page', arguments: 'privacy'),
+              child: T('Сиёсати махфият', style: const TextStyle(color: C.sub, fontSize: 12))),
+          TextButton(
+              onPressed: () => Navigator.pushNamed(context, '/page', arguments: 'terms'),
+              child: T('Шартҳои истифода', style: const TextStyle(color: C.sub, fontSize: 12))),
+          TextButton(
+              onPressed: () => Navigator.pushNamed(context, '/contacts'),
+              child: T('Тамос', style: const TextStyle(color: C.sub, fontSize: 12))),
+        ]),
+        Text('© 2026 SHUMAN', style: const TextStyle(color: C.muted, fontSize: 11, letterSpacing: 1)),
+      ]),
+    );
   }
 }
 

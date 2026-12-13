@@ -1,7 +1,7 @@
 name: shuman
 description: SHUMAN — мағозаи либоси мардона (Flutter)
 publish_to: none
-version: 3.0.1+2
+version: 3.1.0+3
 
 environment:
   sdk: ">=3.4.0 <4.0.0"

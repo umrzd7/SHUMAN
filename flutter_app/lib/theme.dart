@@ -72,12 +72,13 @@ ThemeData appTheme() {
       foregroundColor: C.text,
       titleTextStyle: TextStyle(fontFamily: sans, fontSize: 18, fontWeight: FontWeight.w800, color: C.text),
     ),
+    // гузариши нарм: экрани нав аз рост бо хира шудан меояд (Android 15), бе «ҷаҳиш»
     pageTransitionsTheme: const PageTransitionsTheme(builders: {
-      TargetPlatform.android: ZoomPageTransitionsBuilder(allowEnterRouteSnapshotting: false),
-      TargetPlatform.iOS: ZoomPageTransitionsBuilder(),
-      TargetPlatform.windows: ZoomPageTransitionsBuilder(),
-      TargetPlatform.linux: ZoomPageTransitionsBuilder(),
-      TargetPlatform.macOS: ZoomPageTransitionsBuilder(),
+      TargetPlatform.android: FadeForwardsPageTransitionsBuilder(backgroundColor: C.bg),
+      TargetPlatform.iOS: FadeForwardsPageTransitionsBuilder(backgroundColor: C.bg),
+      TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(backgroundColor: C.bg),
+      TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(backgroundColor: C.bg),
+      TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(backgroundColor: C.bg),
     }),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,

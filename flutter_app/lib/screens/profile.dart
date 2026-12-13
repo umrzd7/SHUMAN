@@ -75,6 +75,8 @@ class ProfileTab extends StatelessWidget {
       _group('Барнома', [
         _row(context, Icons.language_rounded, 'Забон', I18n.langs.firstWhere((l) => l.$1 == I18n.lang).$2,
             () => _langSheet(context)),
+        _row(context, Icons.straighten_rounded, 'Ҷадвали андозаҳо', null, () => showSizeGuide(context)),
+        _row(context, Icons.info_outline_rounded, 'Дар бораи SHUMAN', null, () => _about(context, s)),
         _row(context, Icons.privacy_tip_outlined, 'Сиёсати махфият', null,
             () => Navigator.pushNamed(context, '/page', arguments: 'privacy')),
         _row(context, Icons.description_outlined, 'Шартҳои истифода', null,
@@ -87,19 +89,72 @@ class ProfileTab extends StatelessWidget {
         _row(context, Icons.storefront_outlined, 'Тамос ва суроға', s.setting('address'),
             () => Navigator.pushNamed(context, '/contacts')),
       ]),
-      if (s.loggedIn)
-        _group('', [
+      const SizedBox(height: 14),
+      SocialRow(s),
+      _group('', [
+        if (s.loggedIn)
           _row(context, Icons.logout_rounded, 'Баромадан аз ҳисоб', s.email, () async {
             await s.signOut();
             if (context.mounted) toast(context, 'Шумо аз ҳисоб баромадед');
           }, danger: true),
-        ]),
+        _row(context, Icons.cleaning_services_outlined, 'Тоза кардани маълумоти дастгоҳ', 'Сабад, дӯстдошта, забон',
+            () => _clearDevice(context, s), danger: true),
+      ]),
       const SizedBox(height: 18),
       Center(
         child: Text('© 2026 SHUMAN · v${AppConfig.version}',
             style: const TextStyle(fontSize: 11, color: C.muted, letterSpacing: 1)),
       ),
     ]);
+  }
+
+  void _about(BuildContext context, Store s) {
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(22, 0, 22, 26),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: 96,
+              height: 96,
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(color: C.surface2, shape: BoxShape.circle, border: Border.all(color: C.borderFocus)),
+              child: Image.asset('assets/images/logo_light.png'),
+            ),
+            const SizedBox(height: 12),
+            Text('SHUMAN', style: serifStyle(32).copyWith(letterSpacing: 6)),
+            const SizedBox(height: 12),
+            Text(tr(s.setting('about_text')), textAlign: TextAlign.center, style: const TextStyle(color: C.sub, height: 1.55)),
+            const SizedBox(height: 16),
+            SocialRow(s),
+            const SizedBox(height: 14),
+            Text('v${AppConfig.version}', style: const TextStyle(color: C.muted, fontSize: 12)),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _clearDevice(BuildContext context, Store s) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: C.surface,
+        title: T('Тоза кардан?'),
+        content: T('Сабад, дӯстдоштаҳо ва танзимоти ин дастгоҳ нест мешаванд. Фармоишҳо дар ҳисоби шумо мемонанд.',
+            style: const TextStyle(color: C.sub)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: T('Не')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: T('Ҳа, тоза кун', style: const TextStyle(color: C.danger))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await s.clearDevice();
+    if (context.mounted) toast(context, 'Маълумоти ин дастгоҳ тоза шуд');
   }
 
   Widget _stat(IconData ic, String v, String label) => Expanded(

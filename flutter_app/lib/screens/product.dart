@@ -77,12 +77,10 @@ class _ProductScreenState extends State<ProductScreen> {
               borderRadius: BorderRadius.circular(14),
               child: SizedBox(
                 height: (w * 0.95).clamp(300, 460).toDouble(),
-                child: Hero(
-                  tag: 'img-${p.id}',
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 320),
-                    child: ProductImage(p.image(_color), key: ValueKey(_color)),
-                  ),
+                child: _Gallery(
+                  key: ValueKey(_color),
+                  heroTag: 'img-${p.id}',
+                  images: [p.image(_color), ...p.images.where((u) => u != p.image(_color))],
                 ),
               ),
             ),
@@ -312,27 +310,147 @@ class _ProductScreenState extends State<ProductScreen> {
     if (mounted) setState(() => _added = false);
   }
 
-  void _sizeGuide(BuildContext context, Product p) {
-    final rows = p.isPants ? Catalog.sizePants : Catalog.sizeTops;
-    final head = p.isPants ? ['Андоза', 'Камар (см)'] : ['Андоза', 'Сина (см)', 'RU'];
-    showModalBottomSheet(
-      context: context,
-      showDragHandle: true,
-      builder: (_) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          T('Ҷадвали андозаҳо', style: serifStyle(26)),
-          const SizedBox(height: 12),
-          Table(children: [
-            TableRow(
-              decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(8)),
-              children: [for (final h in head) Padding(padding: const EdgeInsets.all(10), child: T(h, style: const TextStyle(fontWeight: FontWeight.w700)))],
-            ),
-            for (final r in rows)
-              TableRow(children: [for (final c in r) Padding(padding: const EdgeInsets.all(10), child: Text(c))]),
-          ]),
-        ]),
+  void _sizeGuide(BuildContext context, Product p) => showSizeGuide(context, pants: p.isPants);
+
+}
+
+
+/// Аксҳои маҳсулот: варақ задан, нуқтаҳо, ламс — экрани пурра бо калон кардан.
+class _Gallery extends StatefulWidget {
+  final List<String> images;
+  final String heroTag;
+  const _Gallery({super.key, required this.images, required this.heroTag});
+
+  @override
+  State<_Gallery> createState() => _GalleryState();
+}
+
+class _GalleryState extends State<_Gallery> {
+  final _pc = PageController();
+  int _i = 0;
+
+  @override
+  void dispose() {
+    _pc.dispose();
+    super.dispose();
+  }
+
+  void _full() {
+    Navigator.of(context).push(PageRouteBuilder(
+      opaque: false,
+      barrierColor: Colors.black,
+      transitionDuration: const Duration(milliseconds: 280),
+      pageBuilder: (ctx, anim, __) => FadeTransition(
+        opacity: anim,
+        child: _FullScreen(images: widget.images, initial: _i, heroTag: widget.heroTag),
       ),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final imgs = widget.images;
+    return Stack(children: [
+      Positioned.fill(
+        child: GestureDetector(
+          onTap: _full,
+          child: PageView.builder(
+            controller: _pc,
+            itemCount: imgs.length,
+            onPageChanged: (i) => setState(() => _i = i),
+            itemBuilder: (_, i) => i == 0
+                ? Hero(tag: widget.heroTag, child: FadeIn(child: ProductImage(imgs[i])))
+                : ProductImage(imgs[i]),
+          ),
+        ),
+      ),
+      if (imgs.length > 1)
+        Positioned(
+          bottom: 12,
+          left: 0,
+          right: 0,
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            for (var j = 0; j < imgs.length; j++)
+              AnimatedContainer(
+                duration: normal,
+                curve: ease,
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: j == _i ? 20 : 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: j == _i ? C.primary : Colors.white.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+          ]),
+        ),
+      Positioned(
+        right: 10,
+        bottom: 10,
+        child: IgnorePointer(
+          child: Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.35), shape: BoxShape.circle),
+            child: const Icon(Icons.zoom_out_map_rounded, size: 16, color: Colors.white),
+          ),
+        ),
+      ),
+    ]);
+  }
+}
+
+class _FullScreen extends StatefulWidget {
+  final List<String> images;
+  final int initial;
+  final String heroTag;
+  const _FullScreen({required this.images, required this.initial, required this.heroTag});
+
+  @override
+  State<_FullScreen> createState() => _FullScreenState();
+}
+
+class _FullScreenState extends State<_FullScreen> {
+  late final _pc = PageController(initialPage: widget.initial);
+  late int _i = widget.initial;
+
+  @override
+  void dispose() {
+    _pc.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(children: [
+        PageView.builder(
+          controller: _pc,
+          itemCount: widget.images.length,
+          onPageChanged: (i) => setState(() => _i = i),
+          itemBuilder: (_, i) => InteractiveViewer(
+            minScale: 1,
+            maxScale: 4,
+            child: Center(child: ProductImage(widget.images[i], fit: BoxFit.contain)),
+          ),
+        ),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Row(children: [
+              IconButton.filledTonal(
+                style: IconButton.styleFrom(backgroundColor: Colors.white12),
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close_rounded, color: Colors.white),
+              ),
+              const Spacer(),
+              if (widget.images.length > 1)
+                Text('${_i + 1} / ${widget.images.length}', style: const TextStyle(color: Colors.white70)),
+              const SizedBox(width: 12),
+            ]),
+          ),
+        ),
+      ]),
     );
   }
 }

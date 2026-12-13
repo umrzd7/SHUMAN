@@ -32,15 +32,18 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _disposed = false;
   String? _error;
   static const _limit = 300;
+  late final Store _store;
 
   @override
   void initState() {
     super.initState();
-    if (context.read<Store>().loggedIn) _open();
+    _store = context.read<Store>()..chatOpen = true;
+    if (_store.loggedIn) _open();
   }
 
   @override
   void dispose() {
+    _store.chatOpen = false;
     _disposed = true;
     _poll?.cancel();
     final live = _live;

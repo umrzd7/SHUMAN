@@ -50,9 +50,25 @@ Future<void> main() async {
     unawaited(store.report('async', '$error\n$stack'));
     return true; // барнома кор карданро идома медиҳад
   };
+  store.notice = (msg) {
+    HapticFeedback.mediumImpact();
+    messengerKey.currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Row(children: [
+          const Icon(Icons.notifications_active_outlined, color: C.primary, size: 20),
+          const SizedBox(width: 10),
+          Expanded(child: Text(msg)),
+        ]),
+        duration: const Duration(seconds: 5),
+      ));
+  };
   runApp(ChangeNotifierProvider.value(value: store, child: const ShumanApp()));
   unawaited(store.sync()); // маълумоти нав аз сервер — дар замина, экран интизор намешавад
 }
+
+/// Барои паёмҳое, ки аз ҳар ҷои барнома меоянд (ҳолати фармоиш ва ғ.).
+final messengerKey = GlobalKey<ScaffoldMessengerState>();
 
 class ShumanApp extends StatelessWidget {
   const ShumanApp({super.key});
@@ -61,6 +77,7 @@ class ShumanApp extends StatelessWidget {
   Widget build(BuildContext context) {
     context.select<Store, String>((_) => I18n.lang); // иваз кардани забон → аз нав кашидан
     return MaterialApp(
+      scaffoldMessengerKey: messengerKey,
       title: AppConfig.brand,
       debugShowCheckedModeBanner: false,
       theme: appTheme(),

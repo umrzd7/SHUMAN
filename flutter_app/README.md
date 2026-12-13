@@ -22,4 +22,4 @@ lib/
 Тарҷумаҳоро дар `src/shop/i18n_data.py` илова кунед ва `python tools/export_flutter_data.py`-ро иҷро кунед.
 
 ## GitHub
-Ҳар push ба `flutter_app/` → **Actions → SHUMAN 3 (Flutter)** → Releases: `SHUMAN-3.apk` (пеш-версия).
+Ҳар push ба `flutter_app/` → **Actions → SHUMAN 3 (Flutter)** → Releases → Latest: `SHUMAN.apk` ва `SHUMAN-windows.zip`.

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -50,7 +51,10 @@ class Store extends ChangeNotifier {
   String catTag = '';
   String catQuery = '';
 
-  void goTab(int i) => tab.value = i;
+  void goTab(int i) {
+    if (tab.value != i) HapticFeedback.selectionClick();
+    tab.value = i;
+  }
 
   void openCategory(String id, [String tag = '']) {
     catCategory = id;
@@ -61,6 +65,13 @@ class Store extends ChangeNotifier {
   }
   StreamSubscription<AuthState>? _authSub;
   RealtimeChannel? _ordersChannel;
+  RealtimeChannel? _chatChannel;
+
+  /// Экрани чат кушода аст — хабари «паёми нав» лозим нест.
+  bool chatOpen = false;
+
+  /// Паёми умумӣ (масалан «Фармоиш № 12 · Дар роҳ») — main.dart онро ҳамчун SnackBar нишон медиҳад.
+  void Function(String message)? notice;
   String _ordersSig = '';
 
   User? get user => db.auth.currentUser;
@@ -208,6 +219,7 @@ class Store extends ChangeNotifier {
   // ------------------------------------------------------------------ дӯстдошта
   bool isFav(String id) => favs.contains(id);
   bool toggleFav(String id) {
+    HapticFeedback.selectionClick();
     if (!favs.remove(id)) favs.insert(0, id);
     _prefs.setString('favs', jsonEncode(favs));
     notifyListeners();
@@ -242,6 +254,7 @@ class Store extends ChangeNotifier {
       added = qty.clamp(0, AppConfig.maxQty);
       if (added > 0) cart.add(CartItem(pid, color, size, added));
     }
+    if (added > 0) HapticFeedback.lightImpact();
     _saveCart();
     return added;
   }
@@ -408,6 +421,16 @@ class Store extends ChangeNotifier {
         }
       } catch (_) {}
       final sig = jsonEncode(list.map((o) => [o.number, o.status, o.paymentStatus, o.steps]).toList());
+      if (sig != _ordersSig && orders.isNotEmpty && notice != null) {
+        // мизоҷ дар ҳар ҷои барнома бошад — хабар мегирад, ки ҳолати фармоиш иваз шуд
+        final old = {for (final o in orders) o.number: o.status};
+        for (final o in list) {
+          final was = old[o.number];
+          if (was != null && was != o.status) {
+            notice!('${tr('Фармоиш')} № ${o.number} · ${tr(statusLabels[o.status] ?? o.status)}');
+          }
+        }
+      }
       if (sig != _ordersSig) {
         _ordersSig = sig;
         orders = list;
@@ -435,12 +458,28 @@ class Store extends ChangeNotifier {
           callback: (_) => unawaited(loadOrders(silent: true)),
         )
         .subscribe();
+    // ҷавоби мағоза дар чат: нишони «нохонда» ва хабар (RLS танҳо паёмҳои суҳбати худи мизоҷро медиҳад)
+    _chatChannel = db
+        .channel('chat-notify-$uid')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'messages',
+          callback: (p) {
+            if (p.newRecord['sender_kind'] != 'staff') return;
+            unawaited(refreshUnread());
+            if (!chatOpen) notice?.call(tr('Ҷавоби нав аз SHUMAN — чатро кушоед'));
+          },
+        )
+        .subscribe();
   }
 
   void _stopRealtime() {
-    final c = _ordersChannel;
+    for (final c in [_ordersChannel, _chatChannel]) {
+      if (c != null) unawaited(db.removeChannel(c).then((_) {}, onError: (_) {}));
+    }
     _ordersChannel = null;
-    if (c != null) unawaited(db.removeChannel(c).then((_) {}, onError: (_) {}));
+    _chatChannel = null;
   }
 
   // ------------------------------------------------------------------ ҳисоб
@@ -501,6 +540,18 @@ class Store extends ChangeNotifier {
     } catch (_) {}
     await _prefs.remove('promo');
     notifyListeners();
+  }
+
+  /// «Тоза кардани маълумоти дастгоҳ»: сабад, дӯстдошта, рамз, забон ва кеш. Ҳисоб ва фармоишҳо дар сервер мемонанд.
+  Future<void> clearDevice() async {
+    favs = [];
+    clearCart();
+    for (final k in ['favs', 'cart', 'promo', 'lang', 'cache.products', 'cache.zones', 'cache.settings', 'cache.banners']) {
+      await _prefs.remove(k);
+    }
+    I18n.setLang('tg');
+    notifyListeners();
+    unawaited(sync());
   }
 
   /// Баромадан: сабад ва дӯстдошта ҳам тоза мешаванд (дар телефони умумӣ шахси дигар намебинад).

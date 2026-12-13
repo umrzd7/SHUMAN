@@ -63,7 +63,16 @@ class _TabGateState extends State<_TabGate> {
     final store = context.read<Store>();
     return TickerMode(
       enabled: widget.active,
-      child: InheritedProvider<Store>.value(
+      // кушодани таб: хира → равшан ва каме аз поён (220 мс)
+      child: AnimatedOpacity(
+        opacity: widget.active ? 1 : 0,
+        duration: const Duration(milliseconds: 220),
+        curve: ease,
+        child: AnimatedSlide(
+          offset: widget.active ? Offset.zero : const Offset(0, 0.015),
+          duration: const Duration(milliseconds: 260),
+          curve: ease,
+          child: InheritedProvider<Store>.value(
         value: store,
         startListening: (element, value) {
           void listener() {
@@ -85,6 +94,8 @@ class _TabGateState extends State<_TabGate> {
           return false;
         },
         child: widget.child,
+          ),
+        ),
       ),
     );
   }

@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'i18n.dart';
 import 'models.dart';
@@ -44,9 +45,13 @@ class ProductImage extends StatelessWidget {
       return CachedNetworkImage(
         imageUrl: src,
         fit: fit,
-        fadeInDuration: const Duration(milliseconds: 220),
-        placeholder: (_, __) => ph,
-        errorWidget: (_, __, ___) => ph,
+        fadeInDuration: const Duration(milliseconds: 260),
+        placeholder: (_, __) => const Shimmer(),
+        errorWidget: (_, __, ___) => Container(
+          color: C.photoBg,
+          alignment: Alignment.center,
+          child: const Icon(Icons.image_not_supported_outlined, color: Color(0x55000000)),
+        ),
       );
     }
     return Image.asset(src, fit: fit, gaplessPlayback: true, errorBuilder: (_, __, ___) => ph);
@@ -445,4 +450,123 @@ class QtyStepper extends StatelessWidget {
           IconButton(onPressed: onPlus, icon: const Icon(Icons.add_rounded, size: 18)),
         ]),
       );
+}
+
+
+/// Ҷадвали андозаҳо. [pants] null — ҳарду ҷадвал (аз «Профил»).
+void showSizeGuide(BuildContext context, {bool? pants}) {
+  Widget table(bool isPants) {
+    final rows = isPants ? Catalog.sizePants : Catalog.sizeTops;
+    final head = isPants ? ['Андоза', 'Камар (см)'] : ['Андоза', 'Сина (см)', 'RU'];
+    return Table(children: [
+      TableRow(
+        decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(8)),
+        children: [
+          for (final h in head)
+            Padding(padding: const EdgeInsets.all(10), child: T(h, style: const TextStyle(fontWeight: FontWeight.w700))),
+        ],
+      ),
+      for (final r in rows) TableRow(children: [for (final c in r) Padding(padding: const EdgeInsets.all(10), child: Text(c))]),
+    ]);
+  }
+
+  showModalBottomSheet(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (_) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          T('Ҷадвали андозаҳо', style: serifStyle(26)),
+          const SizedBox(height: 12),
+          if (pants != true) ...[
+            if (pants == null) T('Футболка, курта, худи, свитер, куртка', style: const TextStyle(color: C.sub, fontSize: 13)),
+            const SizedBox(height: 8),
+            table(false),
+          ],
+          if (pants == null) const SizedBox(height: 20),
+          if (pants != false) ...[
+            if (pants == null) T('Шимҳо', style: const TextStyle(color: C.sub, fontSize: 13)),
+            const SizedBox(height: 8),
+            table(true),
+          ],
+        ]),
+      ),
+    ),
+  );
+}
+
+
+/// Тугмаҳои шабакаҳо (WhatsApp, Telegram, Instagram, занг) — танҳо онҳое, ки админ пур кардааст.
+class SocialRow extends StatelessWidget {
+  final Store s;
+  const SocialRow(this.s, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final items = <(IconData, String, String)>[
+      if (s.showContact('whatsapp')) (Icons.chat_outlined, 'WhatsApp', 'https://wa.me/${s.setting('whatsapp')}'),
+      if (s.showContact('telegram')) (Icons.send_outlined, 'Telegram', 'https://t.me/${s.setting('telegram')}'),
+      if (s.showContact('instagram')) (Icons.camera_alt_outlined, 'Instagram', 'https://instagram.com/${s.setting('instagram')}'),
+      if (s.showContact('phone')) (Icons.phone_outlined, 'Занг', 'tel:${s.setting('phone').replaceAll(' ', '')}'),
+    ];
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      for (final it in items)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Tooltip(
+            message: it.$2,
+            child: Pressable(
+              onTap: () => launchUrl(Uri.parse(it.$3), mode: LaunchMode.externalApplication),
+              child: Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(color: C.surface, shape: BoxShape.circle, border: Border.all(color: C.borderFocus)),
+                child: Icon(it.$1, color: C.primary, size: 22),
+              ),
+            ),
+          ),
+        ),
+    ]);
+  }
+}
+
+
+/// Ҷои холии «дурахшон» то бор шудани акс.
+class Shimmer extends StatefulWidget {
+  const Shimmer({super.key});
+
+  @override
+  State<Shimmer> createState() => _ShimmerState();
+}
+
+class _ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (_, __) {
+        final t = _c.value * 3 - 1;
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment(t - 1, -0.3),
+              end: Alignment(t + 1, 0.3),
+              colors: const [Color(0xFFE6DFD3), Color(0xFFF5F0E8), Color(0xFFE6DFD3)],
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
