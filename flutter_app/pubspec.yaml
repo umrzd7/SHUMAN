@@ -27,14 +27,10 @@ dev_dependencies:
 # Иконка ва экрани оғози торик (бе дурахши сафед): dart run flutter_launcher_icons && dart run flutter_native_splash:create
 flutter_launcher_icons:
   android: true
-  ios: true
+  ios: false
   image_path: assets/images/icon.png
   adaptive_icon_background: "#110F0D"
   adaptive_icon_foreground: assets/images/icon.png
-  remove_alpha_ios: true
-  windows:
-    generate: true
-    image_path: assets/images/icon.png
 
 flutter_native_splash:
   color: "#110F0D"
@@ -43,6 +39,7 @@ flutter_native_splash:
     color: "#110F0D"
     image: assets/images/icon.png
     icon_background_color: "#110F0D"
+  ios: false
   web: false
 
 flutter:
