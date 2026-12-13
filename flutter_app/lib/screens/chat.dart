@@ -41,7 +41,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _open() async {
     try {
-      _conv = toInt(await db.rpc('my_conversation', params: {'p_subject': ''}));
+      _conv = asInt(await db.rpc('my_conversation', params: {'p_subject': ''}));
       await _pull();
       _poll = Timer.periodic(const Duration(seconds: 4), (_) => _pull());
     } catch (e) {

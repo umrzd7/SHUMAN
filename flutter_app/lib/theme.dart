@@ -74,10 +74,10 @@ ThemeData appTheme() {
     ),
     pageTransitionsTheme: const PageTransitionsTheme(builders: {
       TargetPlatform.android: ZoomPageTransitionsBuilder(allowEnterRouteSnapshotting: false),
-      TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+      TargetPlatform.iOS: ZoomPageTransitionsBuilder(),
       TargetPlatform.windows: ZoomPageTransitionsBuilder(),
       TargetPlatform.linux: ZoomPageTransitionsBuilder(),
-      TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+      TargetPlatform.macOS: ZoomPageTransitionsBuilder(),
     }),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,

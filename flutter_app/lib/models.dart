@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 
 import 'i18n.dart';
 
-int toInt(dynamic v, [int def = 0]) {
+int asInt(dynamic v, [int def = 0]) {
   if (v is int) return v;
   if (v is num) return v.round();
   return int.tryParse('${v ?? ''}'.split('.').first) ?? def;
@@ -83,7 +83,7 @@ class Product {
     if (id.isEmpty || name.isEmpty) return null;
     final cats = Catalog.categories.map((c) => c.id).where((c) => c != 'all').toSet();
     final colors = toList(r['colors']).where(Catalog.colors.containsKey).toList();
-    final old = toInt(r['old_price']);
+    final old = asInt(r['old_price']);
     final desc = '${r['description'] ?? r['desc'] ?? ''}';
     I18n.register(name, '${r['name_ru'] ?? ''}', '${r['name_en'] ?? ''}');
     I18n.register(desc, '${r['description_ru'] ?? r['desc_ru'] ?? ''}', '${r['description_en'] ?? r['desc_en'] ?? ''}');
@@ -92,7 +92,7 @@ class Product {
       name: name,
       category: cats.contains(r['category']) ? r['category'] as String : 'tshirts',
       garment: _garments.contains(r['garment']) ? r['garment'] as String : 'tshirt',
-      price: toInt(r['price']).clamp(0, 1 << 30),
+      price: asInt(r['price']).clamp(0, 1 << 30),
       oldPrice: old > 0 ? old : null,
       colors: colors.isEmpty ? ['black'] : colors,
       sizes: toList(r['sizes']).isEmpty ? ['One size'] : toList(r['sizes']),
@@ -100,13 +100,13 @@ class Product {
       desc: desc,
       imageUrl: '${r['image_url'] ?? ''}'.trim(),
       images: toList(r['images']),
-      sort: toInt(r['sort'], 100),
+      sort: asInt(r['sort'], 100),
     );
   }
 
   int get discount => (oldPrice == null || oldPrice! <= price) ? 0 : ((oldPrice! - price) * 100 / oldPrice!).round();
 
-  /// Акс: аз сервер ё аз assets/products/<garment>_<color>.jpg
+  /// Акс: аз сервер ё аз `assets/products/{garment}_{color}.jpg`
   String image([String? color]) {
     if (imageUrl.isNotEmpty) return imageUrl;
     return 'assets/products/${garment}_${color ?? colors.first}.jpg';
@@ -125,7 +125,7 @@ class Zone {
   static Zone? fromRow(Map<String, dynamic> r) {
     final n = '${r['name'] ?? ''}'.trim();
     if (n.isEmpty || r['active'] == false) return null;
-    return Zone(n, toInt(r['fee']), toInt(r['free_from']));
+    return Zone(n, asInt(r['fee']), asInt(r['free_from']));
   }
 }
 
@@ -137,7 +137,7 @@ class CartItem {
   Map<String, dynamic> toJson() => {'pid': pid, 'color': color, 'size': size, 'qty': qty};
   static CartItem? fromJson(dynamic j) {
     if (j is! Map) return null;
-    return CartItem('${j['pid']}', '${j['color']}', '${j['size']}', toInt(j['qty'], 1));
+    return CartItem('${j['pid']}', '${j['color']}', '${j['size']}', asInt(j['qty'], 1));
   }
 
   bool same(String p, String c, String s) => pid == p && color == c && size == s;
@@ -168,22 +168,22 @@ class Order {
   Map<String, String> steps = {};
 
   Order.fromRow(Map<String, dynamic> r)
-      : id = toInt(r['id']),
+      : id = asInt(r['id']),
         number = '${r['number'] ?? ''}',
         status = '${r['status'] ?? 'new'}',
         createdAt = '${r['created_at'] ?? ''}',
         paymentStatus = '${r['payment_status'] ?? 'unpaid'}',
         customer = Map<String, dynamic>.from((r['customer'] as Map?) ?? {}),
         items = ((r['items'] as List?) ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList(),
-        subtotal = toInt(r['subtotal']),
-        discount = toInt(r['discount']),
-        delivery = toInt(r['delivery']),
-        total = toInt(r['total']),
+        subtotal = asInt(r['subtotal']),
+        discount = asInt(r['discount']),
+        delivery = asInt(r['delivery']),
+        total = asInt(r['total']),
         promo = '${r['promo'] ?? ''}';
 
   String get statusLabel => statusLabels[status] ?? status;
   bool get stopped => status == 'cancelled' || status == 'returned';
-  int get count => items.fold(0, (s, i) => s + toInt(i['qty']));
+  int get count => items.fold(0, (s, i) => s + asInt(i['qty']));
 }
 
 String fmtDate(String iso, {bool time = true}) {

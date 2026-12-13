@@ -210,7 +210,7 @@ class Store extends ChangeNotifier {
   Future<void> loadStock(String pid) async {
     try {
       final rows = await db.from('product_variants').select('color,size,stock').eq('product_id', pid);
-      _stock[pid] = {for (final r in rows) '${r['color']}|${r['size']}': toInt(r['stock'])};
+      _stock[pid] = {for (final r in rows) '${r['color']}|${r['size']}': asInt(r['stock'])};
       notifyListeners();
     } catch (_) {}
   }
@@ -278,7 +278,7 @@ class Store extends ChangeNotifier {
     try {
       final r = await db.rpc('check_promo', params: {'p_code': code, 'p_subtotal': subtotal});
       promo = code;
-      promoAmount = toInt(r);
+      promoAmount = asInt(r);
       promoSubtotal = subtotal;
       await _prefs.setString('promo', promo);
       notifyListeners();
@@ -461,7 +461,7 @@ class Store extends ChangeNotifier {
   Future<void> refreshUnread() async {
     if (!loggedIn) return;
     try {
-      unread = toInt(await db.rpc('my_unread'));
+      unread = asInt(await db.rpc('my_unread'));
       notifyListeners();
     } catch (_) {}
   }

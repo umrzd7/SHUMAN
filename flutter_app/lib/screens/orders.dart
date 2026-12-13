@@ -159,7 +159,7 @@ class _OrderCard extends StatelessWidget {
                   child: Text(
                       '${tr('${it['name'] ?? ''}')} · ${Catalog.colorName('${it['color']}')} · ${it['size']} × ${it['qty']}'),
                 ),
-                Text(money(toInt(it['line_total'] ?? (toInt(it['unit_price']) * toInt(it['qty'])))),
+                Text(money(asInt(it['line_total'] ?? (asInt(it['unit_price']) * asInt(it['qty'])))),
                     style: const TextStyle(fontWeight: FontWeight.w700)),
               ]),
             ),
