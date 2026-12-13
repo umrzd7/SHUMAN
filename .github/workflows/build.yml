@@ -57,11 +57,15 @@ jobs:
       - run: pip install flet==${{ env.FLET_VERSION }}
       - name: Ҳарфҳо (Cormorant Garamond)
         run: pip install fonttools && python tools/fetch_fonts.py
+      - name: Экрани оғоз бе ранги сафед (шаблони Flutter)
+        run: |
+          git clone --depth 1 --branch ${{ env.FLET_VERSION }} https://github.com/flet-dev/flet-build-template.git "$RUNNER_TEMP/tmpl"
+          python tools/patch_template.py "$RUNNER_TEMP/tmpl/{{cookiecutter.out_dir}}/lib/main.dart"
       - name: flet build apk
         # Такрор ҳангоми хатои шабака (масалан 429 аз Gradle)
         run: |
           for i in 1 2 3; do
-            flet build apk --build-version 2.6.${{ github.run_number }} --build-number ${{ github.run_number }} -v && break
+            flet build apk --template "$RUNNER_TEMP/tmpl" --build-version 2.6.${{ github.run_number }} --build-number ${{ github.run_number }} -v && break
             echo "Кӯшиши $i нашуд, интизорӣ..."; sleep 90
           done
           ls build/apk/*.apk

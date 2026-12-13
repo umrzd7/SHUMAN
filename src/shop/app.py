@@ -2188,6 +2188,11 @@ async def main(page: ft.Page):
     splash, sp = build_splash()
     page.overlay.append(splash)
     t0 = time.time()
+    native = not remote.IS_WEB  # дар телефон/компютер экрани оғози Flutter аллакай нишон дода шуд
+    if native:  # бе аниматсияи такрорӣ — ҳамон намуд фавран, то гузариш нарм бошад
+        sp["logo"].scale, sp["logo"].opacity = 1, 1
+        sp["name"].opacity, sp["name"].offset = 1, ft.Offset(0, 0)
+        sp["tag"].opacity = 1
     try:
         page.update()
         await asyncio.sleep(0.05)
@@ -2202,7 +2207,7 @@ async def main(page: ft.Page):
         pass
     app.refresh()  # экрани асосӣ дар паси экрани оғоз сохта мешавад
     page.bgcolor = C.BG
-    rest = 1.7 - (time.time() - t0)
+    rest = (0.6 if native else 1.7) - (time.time() - t0)
     if rest > 0:
         await asyncio.sleep(rest)
     try:
