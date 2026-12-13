@@ -24,8 +24,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
     super.initState();
     final s = context.read<Store>();
     s.loadOrders();
-    // ҳолати фармоишҳо ҳар 10 сония, вақте ки ин экран кушода аст
-    _poll = Timer.periodic(const Duration(seconds: 10), (_) => s.loadOrders());
+    // ҳолат фавран тавассути Realtime меояд; ин танҳо эҳтиёт аст (агар пайвасти зинда канда шавад)
+    _poll = Timer.periodic(const Duration(seconds: 60), (_) => s.loadOrders(silent: true));
   }
 
   @override

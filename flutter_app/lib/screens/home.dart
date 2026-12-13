@@ -201,6 +201,8 @@ class _HeroState extends State<_Hero> {
     super.initState();
     _timer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (!mounted || widget.slides.length < 2 || !_pc.hasClients) return;
+      if (context.read<Store>().tab.value != 0) return; // дар таби дигар — баннер меистад
+      if (ModalRoute.of(context)?.isCurrent == false) return; // экрани дигар болои он кушода аст
       _pc.animateToPage((_i + 1) % widget.slides.length, duration: const Duration(milliseconds: 520), curve: ease);
     });
   }

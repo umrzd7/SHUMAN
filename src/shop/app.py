@@ -1,6 +1,5 @@
 """SHUMAN — мағозаи либоси мардона (Flet). Версияи 2.0: тарҳи нав ва аниматсияҳо."""
 import asyncio
-import json
 import os
 import threading
 import time
@@ -2506,38 +2505,21 @@ def _mark_ui_ready():
 
 
 async def main(page: ft.Page):
-    trace = {"py_start": round(time.time() - float(os.environ.get("SHUMAN_T0") or time.time()), 2)}
     t0 = time.time()
-
-    def mark(k):
-        trace[k] = round(time.time() - t0, 2)
-
     page.bgcolor = C.BG
     kv = KV(page)
     await kv.preload()  # дар веб — пеш аз сохтани экран
     app = ShumanApp(page, kv)
-    mark("app_init")
     if not remote.IS_WEB:
         # Телефон / компютер: экрани оғози Flutter (торик) то тайёр шудани экрани асосӣ мемонад,
         # бинобар ин экрани оғози дуюми Python лозим нест — фавран экрани асосӣ сохта мешавад.
         try:
             app.refresh()
-            mark("main_view")
             await asyncio.sleep(0.4)  # то Flutter экрани асосиро пурра кашад
         except Exception as ex:  # noqa: BLE001
             app.report("startup", ex)
         _mark_ui_ready()
-        mark("ready")
-
-        def sync_and_trace():
-            try:
-                app.initial_sync()
-            finally:
-                mark("sync_done")
-                trace.update(resizes=getattr(app, "_resizes", 0), width=app.width, route=page.route or "/")
-                app.cloud.log_error("startup_trace", json.dumps(trace))  # муваққатӣ: барои ёфтани сабаби экрани сафед
-
-        app.bg(sync_and_trace)
+        app.bg(app.initial_sync)
     else:
         splash, sp = build_splash()
         page.overlay.append(splash)

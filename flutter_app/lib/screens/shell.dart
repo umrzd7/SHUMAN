@@ -11,6 +11,7 @@ import 'home.dart';
 import 'profile.dart';
 
 /// Пояи барнома: 5 таб, ки ҳамеша зинда мемонанд (IndexedStack) — гузариш фаврӣ, scroll нигоҳ дошта мешавад.
+/// Танҳо таби кушода ба тағйироти Store ҷавоб медиҳад (_TabGate).
 class Shell extends StatelessWidget {
   const Shell({super.key});
 
@@ -28,16 +29,62 @@ class Shell extends StatelessWidget {
           extendBody: true,
           body: SafeArea(
             bottom: false,
-            child: IndexedStack(index: tab, children: const [
-              HomeTab(),
-              CatalogTab(),
-              CartTab(),
-              FavoritesTab(),
-              ProfileTab(),
+            child: IndexedStack(index: tab, children: [
+              _TabGate(active: tab == 0, child: const HomeTab()),
+              _TabGate(active: tab == 1, child: const CatalogTab()),
+              _TabGate(active: tab == 2, child: const CartTab()),
+              _TabGate(active: tab == 3, child: const FavoritesTab()),
+              _TabGate(active: tab == 4, child: const ProfileTab()),
             ]),
           ),
           bottomNavigationBar: _NavBar(tab: tab, onTap: store.goTab),
         ),
+      ),
+    );
+  }
+}
+
+/// Табҳои пинҳон зинда мемонанд (scroll нигоҳ дошта мешавад), аммо ҳангоми ҳар тағйири Store
+/// аз нав кашида намешаванд: тағйир «дар навбат» мемонад ва ҳангоми кушодани таб як бор татбиқ мешавад.
+class _TabGate extends StatefulWidget {
+  final bool active;
+  final Widget child;
+  const _TabGate({required this.active, required this.child});
+
+  @override
+  State<_TabGate> createState() => _TabGateState();
+}
+
+class _TabGateState extends State<_TabGate> {
+  bool _pending = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.read<Store>();
+    return TickerMode(
+      enabled: widget.active,
+      child: InheritedProvider<Store>.value(
+        value: store,
+        startListening: (element, value) {
+          void listener() {
+            if (widget.active) {
+              element.markNeedsNotifyDependents();
+            } else {
+              _pending = true;
+            }
+          }
+
+          value.addListener(listener);
+          return () => value.removeListener(listener);
+        },
+        updateShouldNotify: (_, __) {
+          if (widget.active && _pending) {
+            _pending = false;
+            return true;
+          }
+          return false;
+        },
+        child: widget.child,
       ),
     );
   }

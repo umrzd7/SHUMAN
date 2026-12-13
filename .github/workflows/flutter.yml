@@ -3,7 +3,7 @@ name: SHUMAN 3 (Flutter) — APK
 on:
   push:
     branches: [main]
-    paths: ["flutter_app/**", "tools/flutter_platform.py", ".github/workflows/flutter.yml"]
+    paths: ["flutter_app/**", "tools/flutter_platform.py", "tools/export_flutter_data.py", "src/shop/i18n_data.py", ".github/workflows/flutter.yml"]
   workflow_dispatch:
 
 permissions:
@@ -35,6 +35,8 @@ jobs:
           flutter --version
           flutter create --org tj.shuman --project-name shuman --platforms android .
           python3 ../tools/flutter_platform.py .
+      - name: Тарҷумаҳо аз src/shop/i18n_data.py (ҳамеша нав)
+        run: python3 ../tools/export_flutter_data.py
       - run: flutter pub get
       - name: Иконка ва экрани оғози торик
         run: |
@@ -56,15 +58,19 @@ jobs:
             echo "::warning::ANDROID_KEYSTORE_BASE64 нест — APK бо калиди муваққатӣ имзо мешавад."
           fi
       - name: flutter build apk
-        run: flutter build apk --release --build-number ${{ github.run_number }} --build-name 3.0.${{ github.run_number }}
+        # барои ҳар намуди протсессор APK-и алоҳида — 2.5 маротиба хурдтар
+        run: flutter build apk --release --split-per-abi --build-number ${{ github.run_number }} --build-name 3.0.${{ github.run_number }}
       - name: Ном гузоштан
         run: |
           rm -f android/app/upload.jks android/key.properties
-          mkdir -p out && cp build/app/outputs/flutter-apk/app-release.apk out/SHUMAN-3.apk && ls -la out
+          mkdir -p out
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk out/SHUMAN-3.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk out/SHUMAN-3-old-phones.apk
+          ls -la out
       - uses: actions/upload-artifact@v7
         with:
           name: SHUMAN-3-apk
-          path: flutter_app/out/SHUMAN-3.apk
+          path: flutter_app/out/*.apk
       - uses: softprops/action-gh-release@v3
         with:
           tag_name: flutter-v3.0.${{ github.run_number }}
@@ -73,5 +79,7 @@ jobs:
           make_latest: false
           body: |
             **SHUMAN 3 — барномаи нав дар Flutter (бета)**
-            - 📱 `SHUMAN-3.apk` — тез, бе Python. Бо барномаи кӯҳна якҷо насб мешавад (`tj.shuman.app`).
-          files: flutter_app/out/SHUMAN-3.apk
+            - 📱 `SHUMAN-3.apk` — барои ҳамаи телефонҳои муосир (2017+). Тез, бе Python.
+            - 📱 `SHUMAN-3-old-phones.apk` — танҳо агар якумӣ насб нашавад (телефонҳои хеле кӯҳна).
+            Бо барномаи кӯҳна якҷо насб мешавад (`tj.shuman.app`).
+          files: flutter_app/out/*.apk

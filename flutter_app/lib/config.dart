@@ -6,5 +6,5 @@ class AppConfig {
   static const brand = 'SHUMAN';
   static const currency = 'смн';
   static const maxQty = 5;
-  static const version = '3.0.0';
+  static const version = '3.0.1';
 }

@@ -3,6 +3,12 @@ name: SHUMAN — сохтани APK, EXE ва Веб
 on:
   push:
     branches: [main]
+    # тағйироти танҳо барномаи Flutter — барномаи Python аз нав сохта намешавад
+    paths-ignore:
+      - "flutter_app/**"
+      - ".github/workflows/flutter.yml"
+      - "tools/flutter_platform.py"
+      - "setup_flutter.bat"
   workflow_dispatch:
 
 permissions:

@@ -1,7 +1,11 @@
 import 'dart:async';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 
 import '../i18n.dart';
 import '../models.dart';
@@ -19,11 +23,15 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   int? _conv;
   List<Map<String, dynamic>> _msgs = [];
+  String _sig = '';
   final _box = TextEditingController();
   final _scroll = ScrollController();
   Timer? _poll;
+  RealtimeChannel? _live;
   bool _sending = false;
+  bool _disposed = false;
   String? _error;
+  static const _limit = 300;
 
   @override
   void initState() {
@@ -33,7 +41,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    _disposed = true;
     _poll?.cancel();
+    final live = _live;
+    if (live != null) unawaited(db.removeChannel(live).then((_) {}, onError: (_) {}));
     _box.dispose();
     _scroll.dispose();
     super.dispose();
@@ -41,29 +52,54 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _open() async {
     try {
-      _conv = asInt(await db.rpc('my_conversation', params: {'p_subject': ''}));
+      final conv = asInt(await db.rpc('my_conversation', params: {'p_subject': ''}));
+      if (_disposed) return; // экран аллакай баста шуд — ҳеҷ чиз сар намекунем
+      _conv = conv;
       await _pull();
-      _poll = Timer.periodic(const Duration(seconds: 4), (_) => _pull());
+      if (_disposed) return;
+      // паёмҳо ва «хонда шуд» фавран (Realtime); пурсиш танҳо эҳтиётӣ
+      _live = db
+          .channel('chat-$conv')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'messages',
+            filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'conversation_id', value: conv),
+            callback: (_) => unawaited(_pull()),
+          )
+          .subscribe();
+      _poll = Timer.periodic(const Duration(seconds: 20), (_) => _pull());
     } catch (e) {
-      setState(() => _error = tr('Чат кушода нашуд'));
+      if (mounted) setState(() => _error = tr('Чат кушода нашуд'));
     }
   }
 
   Future<void> _pull() async {
-    if (_conv == null) return;
+    final conv = _conv;
+    if (conv == null || _disposed) return;
     try {
-      final rows = await db
-          .from('messages')
-          .select('id,sender_kind,body,created_at,read_at')
-          .eq('conversation_id', _conv!)
-          .order('id')
-          .limit(300);
-      final changed = rows.length != _msgs.length ||
-          (rows.isNotEmpty && _msgs.isNotEmpty && rows.last['id'] != _msgs.last['id']);
-      if (changed && mounted) {
-        setState(() => _msgs = rows);
+      // 300 паёми ОХИРИН (на аввалин), баъд бо тартиби вақт
+      final rows = (await db
+              .from('messages')
+              .select('id,sender_kind,body,image_url,created_at,read_at')
+              .eq('conversation_id', conv)
+              .order('id', ascending: false)
+              .limit(_limit))
+          .reversed
+          .toList();
+      if (!mounted) return;
+      // имзо ҳамчунин «хонда шуд»-ро дар бар мегирад — аломатҳо нав мешаванд
+      final sig = rows.map((r) => '${r['id']}:${r['read_at'] ?? ''}').join(',');
+      if (sig == _sig) return;
+      final grew = rows.isNotEmpty && (_msgs.isEmpty || rows.last['id'] != _msgs.last['id']);
+      _sig = sig;
+      setState(() => _msgs = rows);
+      if (grew) {
         _toEnd();
-        unawaited(db.rpc('chat_mark_read', params: {'p_conversation': _conv}).then((_) {}, onError: (_) {}));
+        final hasStaff = rows.any((r) => r['sender_kind'] == 'staff' && r['read_at'] == null);
+        if (hasStaff) {
+          unawaited(db.rpc('chat_mark_read', params: {'p_conversation': conv}).then((_) {}, onError: (_) {}));
+        }
         unawaited(context.read<Store>().refreshUnread());
       }
     } catch (_) {}
@@ -91,9 +127,54 @@ class _ChatScreenState extends State<ChatScreen> {
         'body': text.length > 4000 ? text.substring(0, 4000) : text,
         'sender_id': db.auth.currentUser!.id,
       });
+      _sig = '';
       await _pull();
     } catch (_) {
-      if (mounted) toast(context, 'Паём фиристода нашуд', error: true);
+      if (mounted) {
+        setState(() => _msgs = _msgs.where((m) => m['pending'] != true).toList());
+        _box.text = text;
+        toast(context, 'Паём фиристода нашуд', error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  /// Акс аз галерея → анбори пинҳони «chat» (папкаи ҳамин сӯҳбат) → паём.
+  Future<void> _sendPhoto() async {
+    final conv = _conv;
+    if (conv == null || _sending) return;
+    XFile? file;
+    try {
+      file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, maxHeight: 1600, imageQuality: 82);
+    } catch (_) {
+      if (mounted) toast(context, 'Галереяро кушодан нашуд', error: true);
+      return;
+    }
+    if (file == null || !mounted) return;
+    setState(() => _sending = true);
+    try {
+      final bytes = await file.readAsBytes();
+      if (bytes.length > 5 * 1024 * 1024) {
+        if (mounted) toast(context, 'Акс аз 5 МБ калон аст', error: true);
+        return;
+      }
+      final name = file.name.toLowerCase();
+      final ext = name.endsWith('.png') ? 'png' : (name.endsWith('.webp') ? 'webp' : 'jpg');
+      final mime = ext == 'jpg' ? 'image/jpeg' : 'image/$ext';
+      final path = '$conv/${const Uuid().v4()}.$ext';
+      await db.storage.from('chat').uploadBinary(path, bytes, fileOptions: FileOptions(contentType: mime));
+      await db.from('messages').insert({
+        'conversation_id': conv,
+        'sender_kind': 'customer',
+        'body': '',
+        'image_url': path,
+        'sender_id': db.auth.currentUser!.id,
+      });
+      _sig = '';
+      await _pull();
+    } catch (_) {
+      if (mounted) toast(context, 'Акс фиристода нашуд', error: true);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -131,6 +212,16 @@ class _ChatScreenState extends State<ChatScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
             child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Pressable(
+                onTap: _sendPhoto,
+                child: Container(
+                  width: 46,
+                  height: 50,
+                  alignment: Alignment.center,
+                  child: Icon(Icons.photo_outlined, color: _sending ? C.muted : C.primary),
+                ),
+              ),
+              const SizedBox(width: 4),
               Expanded(
                 child: TextField(
                   controller: _box,
@@ -177,7 +268,12 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text('${m['body'] ?? ''}', style: const TextStyle(fontSize: 15, height: 1.35)),
+            if ('${m['image_url'] ?? ''}'.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: _ChatPhoto(path: '${m['image_url']}'),
+              ),
+            if ('${m['body'] ?? ''}'.isNotEmpty) Text('${m['body']}', style: const TextStyle(fontSize: 15, height: 1.35)),
             const SizedBox(height: 4),
             Row(mainAxisSize: MainAxisSize.min, children: [
               Text(fmtDate('${m['created_at']}').split(' ').last, style: const TextStyle(fontSize: 10, color: C.muted)),
@@ -189,6 +285,87 @@ class _ChatScreenState extends State<ChatScreen> {
             ]),
           ]),
         ),
+      ),
+    );
+  }
+}
+
+/// Акси чат: анбор пинҳон аст, бинобар ин пайванди муваққатӣ (1 соат) гирифта мешавад.
+class _ChatPhoto extends StatefulWidget {
+  final String path;
+  const _ChatPhoto({required this.path});
+
+  static final Map<String, (String, DateTime)> _urls = {}; // пайванд + вақти гирифтан
+
+  @override
+  State<_ChatPhoto> createState() => _ChatPhotoState();
+}
+
+class _ChatPhotoState extends State<_ChatPhoto> {
+  String? _url;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final c = _ChatPhoto._urls[widget.path];
+    if (c != null && DateTime.now().difference(c.$2) < const Duration(minutes: 50)) {
+      _url = c.$1;
+    } else {
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    try {
+      final u = await db.storage.from('chat').createSignedUrl(widget.path, 3600);
+      _ChatPhoto._urls[widget.path] = (u, DateTime.now());
+      if (mounted) setState(() => _url = u);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  void _openFull() {
+    final u = _url;
+    if (u == null) return;
+    Navigator.of(context).push(PageRouteBuilder(
+      opaque: false,
+      barrierColor: Colors.black87,
+      pageBuilder: (ctx, _, __) => GestureDetector(
+        onTap: () => Navigator.pop(ctx),
+        child: Center(
+          child: InteractiveViewer(
+            child: CachedNetworkImage(imageUrl: u, cacheKey: widget.path, fit: BoxFit.contain),
+          ),
+        ),
+      ),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final u = _url;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: SizedBox(
+        width: 220,
+        height: 220,
+        child: _failed
+            ? const ColoredBox(color: C.surface, child: Icon(Icons.broken_image_outlined, color: C.muted))
+            : u == null
+                ? const ColoredBox(
+                    color: C.surface,
+                    child: Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: C.primary))))
+                : GestureDetector(
+                    onTap: _openFull,
+                    child: CachedNetworkImage(
+                      imageUrl: u,
+                      cacheKey: widget.path, // пайванд иваз мешавад, акс як бор бор мешавад
+                      fit: BoxFit.cover,
+                      errorWidget: (_, __, ___) => const ColoredBox(color: C.surface, child: Icon(Icons.broken_image_outlined, color: C.muted)),
+                    ),
+                  ),
       ),
     );
   }

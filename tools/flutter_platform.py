@@ -5,6 +5,8 @@
   • бозгашт аз Google: tj.shuman.app://login-callback
   • номи барнома: SHUMAN
   • имзо: агар файли android/key.properties бошад (калиди доимӣ)
+  • бе нусхаи эҳтиётии Android (анбори рамзгузоришуда пас аз барқарорсозӣ вайрон намешавад)
+  • иҷозати камера барои фиристодани акс дар чат лозим нест (интихоб аз галерея)
 """
 import os
 import re
@@ -30,6 +32,10 @@ def manifest(s):
     if "android.permission.INTERNET" not in s:
         s = s.replace("<application", '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
     s = re.sub(r'android:label="[^"]*"', 'android:label="SHUMAN"', s, count=1)
+    # Нусхаи эҳтиётии Android калидҳои рамзгузориро барқарор намекунад → пас аз барқарорсозии телефон
+    # анбори рамзгузоришуда вайрон мешуд. Нусхаи эҳтиётиро хомӯш мекунем (сессия аз нав ворид шуда мешавад).
+    if "android:allowBackup" not in s:
+        s = s.replace("<application", '<application\n        android:allowBackup="false"\n        android:fullBackupContent="false"', 1)
     if "login-callback" not in s:
         intent = '''
             <intent-filter>

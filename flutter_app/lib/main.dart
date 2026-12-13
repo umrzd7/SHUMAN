@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -38,9 +39,15 @@ Future<void> main() async {
   );
   final store = Store();
   await store.init();
+  // ҳамаи хатогиҳо ба журнал: кашидани экран, ҳамчунин корҳои замина ва шабака
   FlutterError.onError = (d) {
     FlutterError.presentError(d);
-    unawaited(store.report('flutter', d.exceptionAsString()));
+    unawaited(store.report('flutter', '${d.exceptionAsString()}\n${d.stack ?? ''}'));
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    debugPrint('uncaught: $error');
+    unawaited(store.report('async', '$error\n$stack'));
+    return true; // барнома кор карданро идома медиҳад
   };
   runApp(ChangeNotifierProvider.value(value: store, child: const ShumanApp()));
   unawaited(store.sync()); // маълумоти нав аз сервер — дар замина, экран интизор намешавад

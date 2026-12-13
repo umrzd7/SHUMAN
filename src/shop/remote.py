@@ -272,6 +272,17 @@ def saadi_configured():
     return (config.SAADI_URL or "").startswith("http") and bool(config.SAADI_PROJECT_ID) and bool(config.SAADI_BUCKET)
 
 
+def sign_url(bucket, path, token, expires=3600):
+    """Пайванди муваққатӣ барои файли пинҳон (масалан, акси чат)."""
+    path = "/".join(seg for seg in str(path).split("/") if seg and seg != "..")
+    r = http("POST", f"{_base()}/storage/v1/object/sign/{bucket}/{path}",
+             {**_headers(token), "Content-Type": "application/json"}, {"expiresIn": int(expires)})
+    url = (r or {}).get("signedURL") or (r or {}).get("signedUrl") or ""
+    if not url:
+        raise ApiError(500, "signed url")
+    return url if url.startswith("http") else f"{_base()}/storage/v1{url}"
+
+
 def upload_image(data, filename, content_type, token):
     """Аксро бор мекунад ва пайванди кушодаи онро бармегардонад."""
     safe = "".join(ch for ch in filename if ch.isascii() and (ch.isalnum() or ch in "._-")) or "photo.jpg"

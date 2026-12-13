@@ -592,6 +592,10 @@ class Cloud:
         self._authed(remote.insert, "messages", {"conversation_id": int(conv_id), "sender_kind": kind, "body": body,
                                                  "sender_id": self.session.get("user_id")})
 
+    def chat_image_url(self, path):
+        """Акси чат дар анбори пинҳон аст — пайванди 1-соата."""
+        return self._authed(remote.sign_url, "chat", path)
+
     def mark_read(self, conv_id):
         try:
             self._authed(remote.rpc, "chat_mark_read", {"p_conversation": int(conv_id)})

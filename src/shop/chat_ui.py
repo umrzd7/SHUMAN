@@ -52,14 +52,26 @@ class ChatScreens:
         """Ҳубобча: мизоҷ — зин-қаҳваранги торик; мағоза — коняк бо хати биринҷии чап."""
         store = m.get("sender_kind") == "staff"
         # матни паём ҳеҷ гоҳ тарҷума намешавад (data="no-i18n")
-        body = ft.Text(m.get("body", ""), size=15, color=C.TEXT, selectable=True, data="no-i18n")
+        body = ft.Text(m.get("body", ""), size=15, color=C.TEXT, selectable=True, data="no-i18n",
+                       visible=bool(m.get("body")))
+        photo = None
+        if m.get("image_url"):
+            def open_photo(e, path=m.get("image_url")):
+                try:
+                    self.page.launch_url(self.cloud.chat_image_url(path))
+                except Exception as ex:  # noqa: BLE001
+                    self.app.toast("Аксро кушодан нашуд", C.DANGER)
+                    self.app.report("chat_photo", ex)
+            photo = ft.TextButton(content=ft.Row([ft.Icon(self.app.IC.IMAGE_OUTLINED, size=18, color=C.PRIMARY),
+                                                  ft.Text("Акс — кушодан", size=14, color=C.PRIMARY)],
+                                                 spacing=6, tight=True), on_click=open_photo)
         meta = ft.Row([
             ft.Text(_time(m.get("created_at")), size=10, color=C.MUTED),
         ] + ([ft.Icon(self.app.IC.DONE_ALL_ROUNDED if m.get("read_at") else self.app.IC.DONE_ROUNDED, size=13,
                       color=C.PRIMARY if m.get("read_at") else C.MUTED)] if mine else []), spacing=3, tight=True,
             alignment=ft.MainAxisAlignment.END)
         box = ft.Container(
-            ft.Column([body, meta], spacing=4, tight=True, horizontal_alignment=ft.CrossAxisAlignment.END),
+            ft.Column(([photo] if photo else []) + [body, meta], spacing=4, tight=True, horizontal_alignment=ft.CrossAxisAlignment.END),
             bgcolor=C.BUBBLE_STORE if store else C.BUBBLE_CUSTOMER,
             padding=ft.padding.only(left=14, right=12, top=10, bottom=8),
             border_radius=ft.border_radius.only(top_left=12, top_right=12, bottom_left=4 if not mine else 12,

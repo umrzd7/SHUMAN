@@ -60,6 +60,8 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
   StreamSubscription<AuthState>? _authSub;
+  RealtimeChannel? _ordersChannel;
+  String _ordersSig = '';
 
   User? get user => db.auth.currentUser;
   bool get loggedIn => user != null;
@@ -107,6 +109,7 @@ class Store extends ChangeNotifier {
   @override
   void dispose() {
     _authSub?.cancel();
+    _stopRealtime();
     super.dispose();
   }
 
@@ -290,8 +293,8 @@ class Store extends ChangeNotifier {
 
   String _promoError(String msg) {
     if (msg.startsWith('promo_min_total')) {
-      return tr('Барои ин рамз маблағи фармоиш бояд аз {} смн зиёд бошад.'
-          .replaceFirst('{}', msg.split(':').last.trim()));
+      return tr('Барои ин рамз маблағи фармоиш бояд аз {} смн зиёд бошад.')
+          .replaceFirst('{}', msg.split(':').last.trim());
     }
     if (msg.startsWith('promo_invalid')) return tr('Ин рамз эътибор надорад ё мӯҳлаташ гузашт.');
     return tr('Рамзро санҷидан нашуд. Боз кӯшиш кунед.');
@@ -333,7 +336,7 @@ class Store extends ChangeNotifier {
         'city': customer['city'] ?? '',
         'address': customer['address'] ?? '',
       };
-      await _secure.write(key: 'shuman.profile', value: jsonEncode(profile));
+      await _saveProfileLocal();
       unawaited(pushProfile());
       clearCart();
       _orderSig = null;
@@ -365,8 +368,8 @@ class Store extends ChangeNotifier {
 
   String orderError(String msg) {
     if (msg.startsWith('out_of_stock:')) {
-      return tr('Дар анбор кофӣ нест: {}. Миқдорро кам кунед ё онро хориҷ кунед.'
-          .replaceFirst('{}', msg.split(':').skip(1).join(':').trim()));
+      return tr('Дар анбор кофӣ нест: {}. Миқдорро кам кунед ё онро хориҷ кунед.')
+          .replaceFirst('{}', msg.split(':').skip(1).join(':').trim());
     }
     if (msg.startsWith('promo_min_total')) return _promoError(msg);
     for (final e in _orderErrors.entries) {
@@ -375,10 +378,14 @@ class Store extends ChangeNotifier {
     return tr('Фармоиш фиристода нашуд. Боз кӯшиш кунед.');
   }
 
-  Future<void> loadOrders() async {
+  /// [silent] — бе нишони боркунӣ; экран танҳо агар чизе иваз шуда бошад, нав мешавад.
+  Future<void> loadOrders({bool silent = false}) async {
     if (!loggedIn) return;
-    loadingOrders = true;
-    notifyListeners();
+    if (!silent) {
+      loadingOrders = true;
+      notifyListeners();
+    }
+    var changed = !silent;
     try {
       final rows = await db
           .from('orders')
@@ -394,12 +401,40 @@ class Store extends ChangeNotifier {
           if (o.isNotEmpty) o.first.steps['${r['to_status'] ?? 'new'}'] = fmtDate('${r['at']}');
         }
       } catch (_) {}
-      orders = list;
+      final sig = jsonEncode(list.map((o) => [o.number, o.status, o.paymentStatus, o.steps]).toList());
+      if (sig != _ordersSig) {
+        _ordersSig = sig;
+        orders = list;
+        changed = true;
+      }
     } catch (_) {
     } finally {
       loadingOrders = false;
-      notifyListeners();
+      if (changed) notifyListeners();
     }
+  }
+
+  // ------------------------------------------------------------------ Realtime: ҳолати фармоиш фавран
+  void _startRealtime() {
+    _stopRealtime();
+    final uid = user?.id;
+    if (uid == null) return;
+    _ordersChannel = db
+        .channel('orders-$uid')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'orders',
+          filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'user_id', value: uid),
+          callback: (_) => unawaited(loadOrders(silent: true)),
+        )
+        .subscribe();
+  }
+
+  void _stopRealtime() {
+    final c = _ordersChannel;
+    _ordersChannel = null;
+    if (c != null) unawaited(db.removeChannel(c).then((_) {}, onError: (_) {}));
   }
 
   // ------------------------------------------------------------------ ҳисоб
@@ -417,12 +452,19 @@ class Store extends ChangeNotifier {
           final v = '${rows.first[k] ?? ''}';
           if (v.isNotEmpty) profile[k] = v;
         }
-        await _secure.write(key: 'shuman.profile', value: jsonEncode(profile));
+        await _saveProfileLocal();
       }
     } catch (_) {}
     unawaited(loadOrders());
     unawaited(refreshUnread());
+    _startRealtime();
     notifyListeners();
+  }
+
+  Future<void> _saveProfileLocal() async {
+    try {
+      await _secure.write(key: 'shuman.profile', value: jsonEncode(profile));
+    } catch (_) {}
   }
 
   Future<void> pushProfile() async {
@@ -434,27 +476,35 @@ class Store extends ChangeNotifier {
 
   Future<void> saveProfile(Map<String, String> p) async {
     profile = {...profile, ...p};
-    await _secure.write(key: 'shuman.profile', value: jsonEncode(profile));
+    await _saveProfileLocal();
     await pushProfile();
     notifyListeners();
   }
 
   Future<void> _clearPrivate() async {
+    _stopRealtime();
+    _ordersSig = '';
     orders = [];
     role = '';
     unread = 0;
     profile = {'name': '', 'phone': '', 'city': zones.isEmpty ? '' : zones.first.name, 'address': ''};
     promo = '';
     promoAmount = 0;
-    await _secure.delete(key: 'shuman.profile');
+    try {
+      await _secure.delete(key: 'shuman.profile');
+    } catch (_) {}
     await _prefs.remove('promo');
     notifyListeners();
   }
 
+  /// Баромадан: сабад ва дӯстдошта ҳам тоза мешаванд (дар телефони умумӣ шахси дигар намебинад).
   Future<void> signOut() async {
     try {
       await db.auth.signOut();
     } catch (_) {}
+    favs = [];
+    await _prefs.remove('favs');
+    clearCart();
     await _clearPrivate();
   }
 
@@ -467,7 +517,12 @@ class Store extends ChangeNotifier {
   }
 
   // ------------------------------------------------------------------ хатогиҳо
+  final Set<String> _reported = {};
+
   Future<void> report(String place, Object error) async {
+    // як хато як бор; на зиёда аз 30 дар як сессия — то журнал пур нашавад
+    final key = '$place|${'$error'.split('\n').first}';
+    if (_reported.length >= 30 || !_reported.add(key)) return;
     try {
       await db.rpc('log_client_error', params: {
         'p_place': place,

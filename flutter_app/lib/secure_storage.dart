@@ -12,15 +12,40 @@ class SecureSessionStorage extends LocalStorage {
   @override
   Future<void> initialize() async {}
 
-  @override
-  Future<bool> hasAccessToken() async => (await _s.read(key: _key)) != null;
+  /// Агар анбор вайрон бошад (масалан, пас аз барқарорсозии телефон) — тоза мекунем, барнома намеафтад.
+  Future<String?> _read() async {
+    try {
+      return await _s.read(key: _key);
+    } catch (_) {
+      try {
+        await _s.deleteAll();
+      } catch (_) {}
+      return null;
+    }
+  }
 
   @override
-  Future<String?> accessToken() => _s.read(key: _key);
+  Future<bool> hasAccessToken() async => (await _read()) != null;
 
   @override
-  Future<void> removePersistedSession() => _s.delete(key: _key);
+  Future<String?> accessToken() => _read();
 
   @override
-  Future<void> persistSession(String persistSessionString) => _s.write(key: _key, value: persistSessionString);
+  Future<void> removePersistedSession() async {
+    try {
+      await _s.delete(key: _key);
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> persistSession(String persistSessionString) async {
+    try {
+      await _s.write(key: _key, value: persistSessionString);
+    } catch (_) {
+      try {
+        await _s.deleteAll();
+        await _s.write(key: _key, value: persistSessionString);
+      } catch (_) {}
+    }
+  }
 }
