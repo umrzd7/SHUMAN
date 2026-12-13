@@ -74,7 +74,7 @@ jobs:
 
   windows:
     name: Windows (Flutter)
-    runs-on: windows-latest
+    runs-on: windows-2022  # windows-latest: flutter-action-ро unzip нест
     defaults:
       run:
         working-directory: flutter_app
