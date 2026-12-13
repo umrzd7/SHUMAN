@@ -749,8 +749,8 @@ class ShumanApp:
         items = []
         if s.get("badge"):
             items.append(ft.Container(
-                ft.Text(s["badge"].upper(), size=10 if compact else 11, weight=ft.FontWeight.W_600, color=C.PRIMARY,
-                        max_lines=1, overflow=ell, style=ft.TextStyle(letter_spacing=1.6)),
+                ft.Text(s["badge"].upper(), size=9 if compact else 11, weight=ft.FontWeight.W_600, color=C.PRIMARY,
+                        max_lines=1, overflow=ell, style=ft.TextStyle(letter_spacing=0.9 if compact else 1.6)),
                 border=hairline(C.BORDER_FOCUS), border_radius=10, padding=ft.padding.symmetric(horizontal=10, vertical=5)))
         items += [
             ft.Text(s["title"], size=tsize + 4, weight=ft.FontWeight.W_600, color=C.TEXT, max_lines=2, overflow=ell,
@@ -1807,7 +1807,7 @@ class ShumanApp:
                     ft.Text(name_ or "Меҳмон", size=24, weight=ft.FontWeight.W_600, color=C.TEXT, font_family=SERIF),
                     ft.Text((self.cloud.session.get("email") if self.cloud.logged_in else "")
                             or prof.get("phone") or "Барои харид ворид шавед ё маълумотро пур кунед",
-                            size=12, color=C.SUB),
+                            size=12, color=C.SUB, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS),
                 ], spacing=3, expand=True),
                 ft.Container(ft.Icon(IC.EDIT_OUTLINED, color=C.PRIMARY, size=20), width=40, height=40,
                              border_radius=8, border=hairline(C.BORDER_FOCUS), alignment=ft.alignment.center, on_click=edit,
