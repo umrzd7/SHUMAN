@@ -17,7 +17,7 @@ CYR = re.compile("[А-Яа-яЁё]")
 PROPS = ("value", "label", "hint_text", "helper_text", "error_text", "text", "tooltip", "prefix_text",
          "suffix_text")
 # номҳои хоса, ки тарҷума намешаванд
-ALLOW = {"Тоҷикӣ", "Русский", "SHUMAN", "Душанбе"}
+ALLOW = {"Тоҷикӣ", "Русский", "SHUMAN", "Душанбе", "Салом"}  # «Салом» — паёми мизоҷ дар чати санҷишӣ
 
 
 def visible_strings(page):
@@ -56,7 +56,7 @@ def bad_for(lang, s):
 def screens(app, page):
     p = PRODUCTS[0]
     routes = ["/", "/catalog", "/favorites", "/cart", "/profile", f"/product/{p['id']}", "/checkout",
-              "/orders", "/page/privacy", "/page/delivery", "/nope"]
+              "/orders", "/page/privacy", "/page/delivery", "/contacts", "/chat", "/nope"]
     for r in routes:
         if r == "/checkout":
             app.store.add_to_cart(p["id"], p["colors"][0], p["sizes"][1], 1)
@@ -89,7 +89,7 @@ def main():
                         missing.setdefault(s, set()).add(f"{lang} {name}")
             # ҳисоби воридшуда
             app.cloud.login("user@x.tj", "pw")
-            for route in ("/account", "/profile", "/orders"):
+            for route in ("/account", "/profile", "/orders", "/chat"):
                 page.go(route)
                 page.update()
                 for s in visible_strings(page):
@@ -99,19 +99,24 @@ def main():
             # панели админ
             app.cloud.login(FakeServer.ADMIN, "pw")
             app.cloud.seed_products()
-            for tab in ("orders", "products", "settings"):
-                app.admin.tab = tab
-                app.admin.orders = app.admin.products = None
-                page.go("/admin")
+            for route in ("/admin", "/admin/orders", "/admin/products", "/admin/settings", "/admin/staff",
+                          "/admin/chats", "/admin/chat/1"):
+                app.admin.orders = app.admin.products = app.admin.stats = app.admin.staff = None
+                app.chat.inbox = None
+                page.go(route)
                 page.update()
                 for s in visible_strings(page):
                     if bad_for(lang, s):
-                        missing.setdefault(s, set()).add(f"{lang} admin:{tab}")
-            page.go("/admin/product/new")
-            page.update()
-            for s in visible_strings(page):
-                if bad_for(lang, s):
-                    missing.setdefault(s, set()).add(f"{lang} admin:editor")
+                        missing.setdefault(s, set()).add(f"{lang} {route}")
+            for step in (1, 2, 3, 4):
+                app.admin.edit.pop("new", None)
+                page.go("/admin/product/new")
+                app.admin.edit["new"]["_step"] = step
+                app.refresh()
+                page.update()
+                for s in visible_strings(page):
+                    if bad_for(lang, s):
+                        missing.setdefault(s, set()).add(f"{lang} editor step {step}")
             app.cloud.logout()
             app.set_language("tg")
     finally:

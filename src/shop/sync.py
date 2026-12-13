@@ -451,6 +451,89 @@ class Cloud:
             data = fh.read()
         return self._authed(remote.upload_image, data, os.path.basename(path), ctype)
 
+    # --- нақш ва омор ----------------------------------------------------
+    @property
+    def role(self):
+        return (self.session or {}).get("role") if self.logged_in else None
+
+    @property
+    def is_owner(self):
+        return self.role == "owner"
+
+    @property
+    def is_staff(self):
+        return self.role in ("owner", "super_admin", "marketing")
+
+    def admin_stats(self, days=30):
+        import datetime as _dt
+
+        now = _dt.datetime.now(_dt.timezone.utc)
+        start = now - _dt.timedelta(days=days)
+        return self._authed(remote.rpc, "admin_stats", {"p_from": start.isoformat(),
+                                                        "p_to": (now + _dt.timedelta(minutes=5)).isoformat()}) or {}
+
+    # --- анбор (вариантҳо) ------------------------------------------------
+    def variants(self, pid):
+        rows = remote.select("product_variants",
+                             "select=color,size,stock&product_id=eq." + urllib.parse.quote(pid)) or []
+        return {f"{r['color']}|{r['size']}": int(r.get("stock") or 0) for r in rows if isinstance(r, dict)}
+
+    def save_variants(self, pid, stock):
+        items = [{"color": k.split("|", 1)[0], "size": k.split("|", 1)[1], "stock": max(0, int(v))}
+                 for k, v in stock.items()]
+        self._authed(remote.rpc, "admin_save_variants", {"p_product": pid, "p_items": items})
+
+    # --- чат: мизоҷ ------------------------------------------------------
+    def my_conversation(self, subject=""):
+        return int(self._authed(remote.rpc, "my_conversation", {"p_subject": subject}))
+
+    def my_unread(self):
+        if not self.logged_in:
+            return 0
+        try:
+            return int(self._authed(remote.rpc, "my_unread", {}) or 0)
+        except Exception:  # noqa: BLE001
+            return 0
+
+    def messages(self, conv_id, after_id=0):
+        q = (f"select=id,sender_id,sender_kind,body,image_url,created_at,read_at&conversation_id=eq.{int(conv_id)}"
+             f"&id=gt.{int(after_id)}&order=id.asc&limit=200")
+        return self._authed(remote.select, "messages", q) or []
+
+    def send_message(self, conv_id, body, kind="customer"):
+        body = (body or "").strip()[:4000]
+        if not body:
+            return
+        self._authed(remote.insert, "messages", {"conversation_id": int(conv_id), "sender_kind": kind, "body": body,
+                                                 "sender_id": self.session.get("user_id")})
+
+    def mark_read(self, conv_id):
+        try:
+            self._authed(remote.rpc, "chat_mark_read", {"p_conversation": int(conv_id)})
+        except Exception:  # noqa: BLE001
+            pass
+
+    # --- чат: корманд ----------------------------------------------------
+    def chat_inbox(self):
+        return self._authed(remote.rpc, "chat_inbox", {}) or []
+
+    def set_conversation_status(self, conv_id, status):
+        self._authed(remote.update, "conversations", {"id": int(conv_id)}, {"status": status})
+
+    # --- админҳо ----------------------------------------------------------
+    def list_staff(self):
+        return self._authed(remote.rpc, "admin_list_staff", {}) or []
+
+    def set_role(self, email, role):
+        self._authed(remote.rpc, "admin_set_role", {"p_email": email.strip(), "p_role": role})
+
+    def revoke_role(self, user_id):
+        self._authed(remote.rpc, "admin_revoke_role", {"p_user": user_id})
+
+    def set_support_access(self, user_id, allowed):
+        self._authed(remote.rpc, "admin_set_support_access", {"p_user": user_id, "p_allowed": bool(allowed)})
+
+
 
 def _fmt(v):
     try:

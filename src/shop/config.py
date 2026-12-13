@@ -29,6 +29,8 @@ PHONE = ""
 TELEGRAM = ""                    # номи корбар бе @
 INSTAGRAM = ""
 ADDRESS = "Душанбе, Тоҷикистон"
+EMAIL = ""
+WEBSITE = ""
 WORK_HOURS = "Ҳар рӯз 09:00 – 21:00"
 
 HERO_BADGE = "КОЛЛЕКСИЯИ ЗИМИСТОН 2026"
@@ -60,6 +62,8 @@ SETTINGS_FIELDS = [
     ("phone", "PHONE", "Телефон (барои занг)", "str"),
     ("telegram", "TELEGRAM", "Telegram (номи корбар бе @)", "str"),
     ("instagram", "INSTAGRAM", "Instagram (номи саҳифа бе @)", "str"),
+    ("email", "EMAIL", "Почтаи электронӣ", "str"),
+    ("website", "WEBSITE", "Сайт (https://…)", "str"),
     ("address", "ADDRESS", "Суроғаи мағоза", "str"),
     ("work_hours", "WORK_HOURS", "Вақти корӣ", "str"),
     ("hero_badge", "HERO_BADGE", "Баннер: тамға", "str"),

@@ -8,6 +8,7 @@ import flet as ft
 from . import config, i18n, remote
 from .admin import AdminPanel
 from .auth_ui import AuthScreens
+from .chat_ui import ChatScreens
 from .data import (BY_ID, CATEGORIES, COLOR_INFO, PRODUCTS, SIZE_GUIDE_PANTS, SIZE_GUIDE_TOPS,
                    discount_percent, image_for)
 from .state import Store, order_text
@@ -77,6 +78,7 @@ class ShumanApp:
         self.cloud = Cloud(page, self.store, self.kv)
         self.admin = AdminPanel(self)
         self.auth = AuthScreens(self)
+        self.chat = ChatScreens(self)
 
         page.title = f"{config.BRAND} — {i18n.t(config.TAGLINE)}"
         page.padding = 0
@@ -390,14 +392,28 @@ class ShumanApp:
             sub = [self.auth.account_view()]
         elif path.startswith("/page/"):
             sub = [self.info_page(path.split("/")[2])]
+        elif path == "/chat":
+            base = "/profile"
+            sub = [self.chat.customer_view()]
+        elif path == "/contacts":
+            base = "/profile"
+            sub = [self.contacts_view()]
         elif path == "/admin":
             base = "/profile"
             sub = [self.admin.view()]
-        elif path.startswith("/admin/product/"):
+        elif path.startswith("/admin/"):
             base = "/profile"
+            parts = path.split("/")
             sub = [self.admin.view()]
-            if self.cloud.is_admin:
-                sub.append(self.admin.product_view(path.split("/")[3] or "new"))
+            staff_ok = self.cloud.logged_in and self.cloud.is_staff
+            if parts[2] == "product" and self.cloud.is_admin:
+                sub += [self.admin.view("products"), self.admin.product_view(parts[3] if len(parts) > 3 else "new")]
+            elif parts[2] == "chats" and staff_ok:
+                sub.append(self.chat.inbox_view())
+            elif parts[2] == "chat" and staff_ok and len(parts) > 3 and parts[3].isdigit():
+                sub += [self.chat.inbox_view(), self.chat.staff_thread_view(parts[3])]
+            elif parts[2] in AdminPanel.SECTIONS and staff_ok:
+                sub.append(self.admin.view(parts[2]))
         else:
             base = "/"
             sub = []
@@ -1667,6 +1683,14 @@ class ShumanApp:
     # ---------------------------------------------------------------- profile
     def profile(self):
         st = self.store
+        if self.cloud.logged_in and time.time() - getattr(self, "_unread_t", 0) > 30:
+            self._unread_t = time.time()
+
+            def check_unread():
+                if self.chat.refresh_unread() and self.shell_tab == "/profile":
+                    self.dirty = True
+                    self.refresh()
+            self.bg(check_unread)
         prof = st.profile
         name_ = prof.get("name") or (self.cloud.session.get("name") if self.cloud.logged_in else "") or ""
         initials = "".join(w[0] for w in name_.split()[:2]).upper() or None
@@ -1704,7 +1728,7 @@ class ShumanApp:
                               ft.Text(config.BRAND, weight=ft.FontWeight.W_900, color=C.TEXT)], spacing=10),
                 content=ft.Container(ft.Column([ft.Text(config.ABOUT_TEXT, size=14, color=C.TEXT)]
                                                + ([ft.Text("\n".join(lines), size=13, color=C.SUB)] if lines else [])
-                                               + [ft.Text("Версия 2.3", size=12, color=C.SUB)],
+                                               + [ft.Text("Версия 2.4", size=12, color=C.SUB)],
                                                tight=True, spacing=12), width=360),
                 actions=[ft.TextButton("Пӯшидан", on_click=lambda ev: self.page.close(dlg))], bgcolor=C.SURFACE)
             self.page.open(dlg)
@@ -1803,7 +1827,8 @@ class ShumanApp:
                 row(IC.RECEIPT_LONG_OUTLINED, "Фармоишҳои ман", lambda e: self.go("/orders"), "Ҳолат ва таърих"),
                 row(IC.PERSON_OUTLINE_ROUNDED, "Маълумоти ман", edit, prof.get("address") or "Ном, телефон, суроға"),
                 row(IC.ADMIN_PANEL_SETTINGS_OUTLINED, "Панели админ", lambda e: self.go("/admin"),
-                    "Фармоишҳо, маҳсулот, танзимот") if self.cloud.is_admin else None,
+                    "Фармоишҳо, маҳсулот, чатҳо, танзимот")
+                if self.cloud.logged_in and self.cloud.is_staff else None,
             ], 2),
             group("Барнома", [
                 row(IC.LANGUAGE_ROUNDED, "Забон", lambda e: self.auth.language_sheet(),
@@ -1815,7 +1840,18 @@ class ShumanApp:
                 row(IC.PRIVACY_TIP_OUTLINED, "Сиёсати махфият", lambda e: self.go("/page/privacy")),
                 row(IC.DESCRIPTION_OUTLINED, "Шартҳои истифода", lambda e: self.go("/page/terms")),
             ], 3),
-            group("Тамос бо мо", contacts, 4),
+            group("Тамос бо мо", [
+                row(IC.CHAT_BUBBLE_OUTLINE_ROUNDED, "Чат бо SHUMAN", lambda e: self.go("/chat"),
+                    "Савол диҳед — мо дар ҳамин ҷо ҷавоб медиҳем",
+                    trailing=ft.Row([
+                        ft.Container(ft.Text(str(self.chat.unread), size=12, color="#FFFFFF",
+                                             weight=ft.FontWeight.W_800), bgcolor=C.ACCENT, border_radius=12,
+                                     padding=ft.padding.symmetric(horizontal=8, vertical=3),
+                                     visible=self.chat.unread > 0),
+                        ft.Icon(IC.CHEVRON_RIGHT_ROUNDED, color=C.SUB)], tight=True, spacing=6)),
+                row(IC.STOREFRONT_OUTLINED, "Тамос ва суроға", lambda e: self.go("/contacts"),
+                    config.ADDRESS if filled(config.ADDRESS) else None),
+            ] + contacts[:2], 4),
             group("", [
                 row(IC.LOGOUT_ROUNDED, "Баромадан аз ҳисоб", logout, self.cloud.session.get("email"), color=C.DANGER)
                 if self.cloud.logged_in else None,
@@ -1824,6 +1860,59 @@ class ShumanApp:
             self.footer(),
         ]
         return self.wrap(*blocks, spacing=18)
+
+    def contacts_view(self):
+        """Саҳифаи тамос: бренд, тугмаҳои занг, WhatsApp, Telegram, Instagram, чат ва суроға."""
+        def row(ic, lbl, sub, on_click):
+            return ft.Container(ft.Row([
+                ft.Container(ft.Icon(ic, color=C.ACCENT, size=24), width=52, height=52, border_radius=16,
+                             bgcolor=C.ACCENT_SOFT, alignment=ft.alignment.center),
+                ft.Column([ft.Text(lbl, size=16, weight=ft.FontWeight.W_700, color=C.TEXT)]
+                          + ([ft.Text(sub, size=13, color=C.SUB, max_lines=2)] if sub else []),
+                          spacing=2, expand=True),
+                ft.Icon(IC.CHEVRON_RIGHT_ROUNDED, color=C.SUB) if on_click else ft.Container(),
+            ], spacing=16), padding=ft.padding.symmetric(horizontal=16, vertical=14), on_click=on_click,
+                ink=on_click is not None)
+
+        phone = config.PHONE.replace(" ", "")
+        rows = [
+            row(IC.PHONE_OUTLINED, "Занг задан", config.PHONE, lambda e: self.open_url("tel:" + phone))
+            if filled(config.PHONE) else None,
+            row(IC.CHAT_OUTLINED, "WhatsApp", "+" + config.WHATSAPP.lstrip("+"),
+                lambda e: self.open_url(f"https://wa.me/{config.WHATSAPP.lstrip('+')}"))
+            if filled(config.WHATSAPP) else None,
+            row(IC.SEND_OUTLINED, "Telegram", "@" + config.TELEGRAM.lstrip("@"),
+                lambda e: self.open_url(f"https://t.me/{config.TELEGRAM.lstrip('@')}"))
+            if filled(config.TELEGRAM) else None,
+            row(IC.CAMERA_ALT_OUTLINED, "Instagram", "@" + config.INSTAGRAM.lstrip("@"),
+                lambda e: self.open_url(f"https://instagram.com/{config.INSTAGRAM.lstrip('@')}"))
+            if filled(config.INSTAGRAM) else None,
+            row(IC.ALTERNATE_EMAIL, "Почта", config.EMAIL, lambda e: self.open_url("mailto:" + config.EMAIL))
+            if filled(config.EMAIL) else None,
+            row(IC.LANGUAGE, "Сайт", config.WEBSITE.replace("https://", ""), lambda e: self.open_url(config.WEBSITE))
+            if filled(config.WEBSITE) and config.WEBSITE.startswith("http") else None,
+            row(IC.CHAT_BUBBLE_OUTLINE_ROUNDED, "Чат бо SHUMAN", "Дар дохили барнома", lambda e: self.go("/chat")),
+            row(IC.PLACE_OUTLINED, config.ADDRESS or "Душанбе",
+                f"Вақти корӣ: {config.WORK_HOURS}" if filled(config.WORK_HOURS) else None, None),
+        ]
+        rows = [r for r in rows if r is not None]
+        listing = ft.Container(ft.Column([x for r in rows for x in (r, ft.Divider(height=1, color=C.BORDER))][:-1],
+                                         spacing=0), bgcolor=C.SURFACE, border_radius=26, shadow=shadow(0.5),
+                               clip_behavior=ft.ClipBehavior.ANTI_ALIAS)
+        logo = ft.Container(ft.Image(src="logo_light.png", width=62, height=62), width=124, height=124,
+                            border_radius=62, alignment=ft.alignment.center,
+                            gradient=ft.LinearGradient(begin=ft.alignment.top_left, end=ft.alignment.bottom_right,
+                                                       colors=["#1B5A42", "#0B3022"]),
+                            shadow=[ft.BoxShadow(blur_radius=34, color="#400B3022", offset=ft.Offset(0, 12))])
+        body = self.wrap(
+            ft.Container(self.enter(logo, kind="scale"), alignment=ft.alignment.center),
+            self.enter(ft.Text(config.BRAND, size=30, weight=ft.FontWeight.W_900, color=C.TEXT,
+                               text_align=ft.TextAlign.CENTER), 1),
+            self.enter(ft.Text(config.ABOUT_TEXT, size=15, color=C.SUB, text_align=ft.TextAlign.CENTER), 2),
+            self.enter(listing, 3),
+            spacing=16, top=8,
+        )
+        return self.sub_view("/contacts", "Тамос", body)
 
     def _stat(self, value, lbl, ic, on_click):
         return ft.Container(
@@ -1851,14 +1940,77 @@ class ShumanApp:
         )
 
 
+def build_splash():
+    """Экрани оғоз: ранги бренд, ҳалқаҳои ороишӣ, логотип, ном ва хати бор шудан."""
+    ring = lambda size, w, op: ft.Container(width=size, height=size, border_radius=size / 2,  # noqa: E731
+                                            border=ft.border.all(w, f"#{int(op * 255):02X}F5F0E5"))
+    logo = ft.Container(
+        ft.Image(src="logo_light.png", width=74, height=74), width=150, height=150, border_radius=75,
+        bgcolor="#14F5F0E5", alignment=ft.alignment.center, scale=0.6, opacity=0,
+        animate_scale=ft.Animation(700, ft.AnimationCurve.EASE_OUT_BACK), animate_opacity=ft.Animation(500),
+    )
+    name = ft.Text(spans=[ft.TextSpan("SHUMAN", ft.TextStyle(color="#FFFFFF")),
+                          ft.TextSpan(".", ft.TextStyle(color="#C4964F"))],
+                   size=40, weight=ft.FontWeight.W_900, opacity=0, offset=ft.Offset(0, 0.3),
+                   animate_opacity=ft.Animation(600), animate_offset=ft.Animation(600, EASE_CUBIC))
+    tag = ft.Text("ЛИБОСИ МАРДОНА  ·  ДУШАНБЕ", size=12, color="#B9C9BF", weight=ft.FontWeight.W_600,
+                  style=ft.TextStyle(letter_spacing=4), opacity=0, animate_opacity=ft.Animation(700))
+    bar = ft.Container(width=0, height=3, border_radius=2,
+                       gradient=ft.LinearGradient(colors=["#C4964F", "#E9D3A8"]),
+                       animate=ft.Animation(1300, ft.AnimationCurve.EASE_IN_OUT))
+    track = ft.Container(ft.Stack([bar]), width=180, height=3, border_radius=2, bgcolor="#22F5F0E5")
+    center = ft.Column([logo, ft.Container(height=26), name, tag, ft.Container(height=30), track],
+                       horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=8, tight=True)
+    root = ft.Container(
+        ft.Stack([
+            ft.Container(ring(420, 28, 0.06), right=-170, top=-150),
+            ft.Container(ring(340, 24, 0.05), left=-170, bottom=-120),
+            ft.Container(center, alignment=ft.alignment.center, left=0, right=0, top=0, bottom=0),
+        ], expand=True),
+        expand=True, opacity=1, animate_opacity=ft.Animation(420, EASE), left=0, top=0, right=0, bottom=0,
+        gradient=ft.LinearGradient(begin=ft.alignment.top_left, end=ft.alignment.bottom_right,
+                                   colors=["#145A40", "#0B3022", "#061C14"]),
+    )
+    parts = {"logo": logo, "name": name, "tag": tag, "bar": bar, "root": root}
+    return root, parts
+
+
 async def main(page: ft.Page):
+    page.bgcolor = "#0B3022"
     kv = KV(page)
     await kv.preload()  # дар веб — пеш аз сохтани экран
     app = ShumanApp(page, kv)
-    app.refresh()
+    splash, sp = build_splash()
+    page.overlay.append(splash)
+    t0 = time.time()
+    try:
+        page.update()
+        await asyncio.sleep(0.05)
+        sp["logo"].scale, sp["logo"].opacity = 1, 1
+        page.update(sp["logo"])
+        await asyncio.sleep(0.25)
+        sp["name"].opacity, sp["name"].offset = 1, ft.Offset(0, 0)
+        sp["tag"].opacity = 1
+        sp["bar"].width = 180
+        page.update(sp["name"], sp["tag"], sp["bar"])
+    except Exception:  # noqa: BLE001
+        pass
+    app.refresh()  # экрани асосӣ дар паси экрани оғоз сохта мешавад
+    page.bgcolor = C.BG
+    rest = 1.7 - (time.time() - t0)
+    if rest > 0:
+        await asyncio.sleep(rest)
+    try:
+        splash.opacity = 0
+        page.update(splash)
+        await asyncio.sleep(0.45)
+        page.overlay.remove(splash)
+        page.update()
+    except Exception:  # noqa: BLE001
+        pass
     if remote.IS_WEB:
         async def later():
-            await asyncio.sleep(1.2)  # аввал экран ва аниматсия, баъд шабака
+            await asyncio.sleep(0.4)
             app.initial_sync()
         asyncio.ensure_future(later())
     else:

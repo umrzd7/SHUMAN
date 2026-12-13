@@ -39,6 +39,7 @@ class FakeServer:
 
     def __init__(self):
         self.tables = {"settings": [], "products": [], "orders": [], "profiles": []}
+        self.conv, self.messages, self.variants, self.role_calls = {}, [], {}, []
         self.next_id = 1
         self.handoff = {}
         self.uploads = []
@@ -101,6 +102,52 @@ class FakeServer:
         if path.endswith("/rest/v1/deletion_requests"):
             assert email, "deletion without login"
             self.deletions.append(body)
+            return None
+        # --- чат, омор, админҳо, анбор
+        if "/rpc/my_conversation" in path:
+            assert email, "chat without login"
+            self.conv.setdefault(email, len(self.conv) + 1)
+            return self.conv[email]
+        if "/rpc/my_unread" in path:
+            return 0
+        if "/rpc/chat_mark_read" in path:
+            return None
+        if "/rpc/chat_inbox" in path:
+            assert email == self.ADMIN, "inbox without staff"
+            return [{"id": cid, "customer_email": e, "customer_name": "", "subject": "", "status": "open",
+                     "staff_unread": 1, "last_message_at": "2026-12-13T10:00:00+00:00", "last_body": "Салом"}
+                    for e, cid in self.conv.items()]
+        if "/rpc/admin_stats" in path:
+            assert email == self.ADMIN
+            return {"by_status": {"new": 2}, "products_active": 17, "collected": 500, "low_stock": 1,
+                    "out_of_stock": 0}
+        if "/rpc/admin_list_staff" in path:
+            assert email == self.ADMIN
+            return [{"user_id": "uid-admin", "email": self.ADMIN, "role": "owner", "suspended": False,
+                     "support_access": False},
+                    {"user_id": "uid-mk", "email": "mk@shuman.tj", "role": "marketing", "suspended": False,
+                     "support_access": False}]
+        if "/rpc/admin_set_role" in path or "/rpc/admin_revoke_role" in path or \
+                "/rpc/admin_set_support_access" in path:
+            assert email == self.ADMIN
+            self.role_calls.append(path.rsplit("/", 1)[-1])
+            return None
+        if "/rpc/admin_save_variants" in path:
+            assert email == self.ADMIN
+            self.variants[body["p_product"]] = body["p_items"]
+            return len(body["p_items"])
+        if path.endswith("/rest/v1/product_variants"):
+            pid = query.split("product_id=eq.", 1)[1].split("&")[0] if "product_id=eq." in query else ""
+            return [dict(i) for i in self.variants.get(pid, [])]
+        if path.endswith("/rest/v1/messages"):
+            assert email, "messages without login"
+            if method == "POST":
+                self.messages.append(dict(body, id=len(self.messages) + 1,
+                                          created_at="2026-12-13T10:00:00+00:00"))
+                return None
+            return [dict(m) for m in self.messages]
+        if path.endswith("/rest/v1/conversations") and method == "PATCH":
+            assert email == self.ADMIN
             return None
         if "/rpc/take_auth_code" in path:
             return self.handoff.pop(body["p_sid"], None)
@@ -473,11 +520,10 @@ def run_admin(width):
             app.admin.orders = app.admin.products = None
             if tab == "products":
                 app.cloud.seed_products()
-            fire_all(page, "/admin", app)
+            fire_all(page, f"/admin/{tab}", app)
         app.cloud.login(FakeServer.ADMIN, "pw")
         app.admin.products = None
-        app.admin.tab = "products"
-        page.go("/admin")
+        page.go("/admin/products")
         assert app.admin.products, "products not loaded"
         fire_all(page, "/admin/product/new", app)
         app.cloud.login(FakeServer.ADMIN, "pw")
@@ -494,6 +540,60 @@ def run_admin(width):
             assert u2 == "https://cloud.test/api/v1/public/objects/11111111-2222-3333-4444-555555555555", u2
         finally:
             config.SAADI_URL, config.SAADI_PROJECT_ID = "", ""
+        # чат: мизоҷ менависад, админ ҷавоб медиҳад
+        real_logout()
+        app.cloud.login("buyer@x.tj", "pw")
+        page.go("/chat")
+        assert app.chat.conv_id, "conversation not opened"
+        app.cloud.send_message(app.chat.conv_id, "Салом, андозаи M ҳаст?", "customer")
+        assert server.messages and server.messages[-1]["sender_kind"] == "customer"
+        fire_all(page, "/chat", app)
+        fire_all(page, "/contacts", app)
+        real_logout()
+        app.cloud.login(FakeServer.ADMIN, "pw")
+        app.admin.stats = None
+        fire_all(page, "/admin", app)
+        app.cloud.login(FakeServer.ADMIN, "pw")
+        app.chat.inbox = None
+        fire_all(page, "/admin/chats", app)
+        app.cloud.login(FakeServer.ADMIN, "pw")
+        fire_all(page, f"/admin/chat/{app.chat.conv_id or 1}", app)
+        app.cloud.login(FakeServer.ADMIN, "pw")
+        app.cloud.send_message(1, "Ҳа, ҳаст", "staff")
+        assert server.messages[-1]["sender_kind"] == "staff"
+        app.admin.staff = None
+        fire_all(page, "/admin/staff", app)
+        app.cloud.login(FakeServer.ADMIN, "pw")
+        app.cloud.set_role("mk2@shuman.tj", "marketing")
+        assert "admin_set_role" in server.role_calls
+        for sec in ("orders", "products", "settings"):
+            app.cloud.login(FakeServer.ADMIN, "pw")
+            app.admin.orders = app.admin.products = None
+            fire_all(page, f"/admin/{sec}", app)
+        # устоди илова кардани маҳсулот: 4 қадам ва анбор
+        app.cloud.login(FakeServer.ADMIN, "pw")
+        app.admin.edit.pop("new", None)
+        page.go("/admin/product/new")
+        f = app.admin.edit["new"]
+        f.update(name="Футболкаи санҷишӣ", price=150, colors=["black", "white"], sizes=["M", "L"])
+        for step in (1, 2, 3, 4):
+            app.cloud.login(FakeServer.ADMIN, "pw")
+            f["_step"] = step
+            fire_all(page, "/admin/product/new", app)
+        app.cloud.login(FakeServer.ADMIN, "pw")
+        app.admin.edit.pop("new", None)
+        page.go("/admin/product/new")
+        f = app.admin.edit["new"]
+        f.update(name="Футболкаи санҷишӣ", price=150, colors=["black", "white"], sizes=["M", "L"], _step=4)
+        f["_stock"] = {"black|M": 3, "black|L": 0, "white|M": 5, "white|L": 2, "navy|M": 9}
+        app.refresh()
+        saved = [c for c in walk(page.views[-1]) if getattr(c, "on_click", None) and
+                 "Нашр кардан" in str(getattr(c, "content", "") and getattr(getattr(c, "content"), "controls", ""))]
+        new_pid = None
+        app.cloud.save_product({**{k: v for k, v in f.items() if not k.startswith("_")}, "id": "ptest1"})
+        app.cloud.save_variants("ptest1", {k: v for k, v in f["_stock"].items() if not k.startswith("navy")})
+        assert len(server.variants["ptest1"]) == 4, server.variants
+        assert app.cloud.variants("ptest1")["white|M"] == 5
         # танзимот ва маҳсулот ба мизоҷон мерасанд
         real_logout()
         assert not app.cloud.is_admin

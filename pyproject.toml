@@ -1,6 +1,6 @@
 [project]
 name = "shuman"
-version = "2.3.0"
+version = "2.4.0"
 description = "SHUMAN — мағозаи либоси мардона"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -20,3 +20,8 @@ module = "main"
 # Flutter 3.29 (Flet 0.28.3) бо пакети web 1.1.2 сохта намешавад — версияи мувофиқ:
 [tool.flet.flutter.pubspec.dependency_overrides]
 web = "1.1.1"
+
+# Экрани оғози система (пеш аз бор шудани Python): ранги бренд + логотип (assets/splash.png)
+[tool.flet.splash]
+color = "#0B3022"
+dark_color = "#0B3022"
