@@ -34,11 +34,11 @@ remote.http = _no_network
 class FakeServer:
     """Сервери хаёлии Supabase барои санҷиши панели админ."""
 
-    KEYS = {"settings": "key", "products": "id", "orders": "number", "profiles": "id"}
+    KEYS = {"settings": "key", "products": "id", "orders": "number", "profiles": "id", "banners": "id"}
     ADMIN = "admin@shuman.tj"
 
     def __init__(self):
-        self.tables = {"settings": [], "products": [], "orders": [], "profiles": []}
+        self.tables = {"settings": [], "products": [], "orders": [], "profiles": [], "banners": []}
         self.conv, self.messages, self.variants, self.role_calls = {}, [], {}, []
         self.next_id = 1
         self.handoff = {}
@@ -188,7 +188,17 @@ class FakeServer:
                 if o["id"] == body["p_order"]:
                     o.update(amount_collected=body["p_amount"], payment_status="paid")
             return None
+        if "/rpc/banner_track" in path:
+            for b in self.tables["banners"]:
+                if b["id"] == body["p_id"]:
+                    b["clicks"] = b.get("clicks", 0) + 1
+            return None
         table = path.rsplit("/", 1)[-1]
+        if table == "banners" and method == "POST":
+            assert email == self.ADMIN, "banner without staff"
+            assert body.get("created_by"), "created_by missing"
+            body = dict(body, id=self.next_id, impressions=0, clicks=0, created_at="2026-12-13T00:00:00+00:00")
+            self.next_id += 1
         rows = self.tables[table]
         key = self.KEYS[table]
         match = {}
@@ -566,6 +576,36 @@ def run_admin(width):
         app.cloud.login(FakeServer.ADMIN, "pw")
         app.cloud.set_role("mk2@shuman.tj", "marketing")
         assert "admin_set_role" in server.role_calls
+        # баннерҳо: шаблонҳо → нашр → саҳифаи асосӣ
+        from shop import banners as bn
+        assert len(bn.TEMPLATES) >= 20 and all(t["style"] in bn.STYLES for t in bn.TEMPLATES)
+        for t in bn.TEMPLATES:
+            for lang in ("tg", "ru", "en"):
+                assert len(t[lang]) == 4 and all(t[lang]), (t["id"], lang)
+        app.cloud.login(FakeServer.ADMIN, "pw")
+        app.admin.banner_rows = None
+        fire_all(page, "/admin/banners", app)
+        assert len(server.tables["banners"]) >= 20, "template gallery buttons"
+        server.tables["banners"] = []
+        for tid, sched in (("navruz", False), ("ramadan_sale", False), ("winter", True)):
+            app.cloud.login(FakeServer.ADMIN, "pw")
+            app.cloud.create_banner(bn.to_row(bn.BY_ID[tid], True, sched))
+        assert len(server.tables["banners"]) == 3, [(b.get("id"), b["template"]) for b in server.tables["banners"]]
+        app.cloud.login(FakeServer.ADMIN, "pw")
+        app.cloud.update_banner(server.tables["banners"][1]["id"], {"title": "Тахфиф\nбарои ид", "discount": "−25%"})
+        app.cloud.login(FakeServer.ADMIN, "pw")
+        app.admin.banner_rows = None
+        fire_all(page, "/admin/banners", app)
+        app.cloud.fetch()
+        assert len(app.cloud.banners) >= 2, app.cloud.banners
+        page.go("/")
+        hs = app.hero_slides()
+        assert any("Наврӯз" in s_["title"] for s_ in hs) and all(s_["img"] for s_ in hs)
+        hs[0]["action"](None)
+        app.cloud.login(FakeServer.ADMIN, "pw")
+        n = len(server.tables["banners"])
+        app.cloud.delete_banner(server.tables["banners"][0]["id"])
+        assert len(server.tables["banners"]) == n - 1
         for sec in ("orders", "products", "settings"):
             app.cloud.login(FakeServer.ADMIN, "pw")
             app.admin.orders = app.admin.products = None

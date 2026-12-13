@@ -12,7 +12,7 @@ from . import remote
 KEYS = [
     "shuman.cart", "shuman.favs", "shuman.orders", "shuman.profile", "shuman.promo",
     "shuman.session", "shuman.pending_oauth", "shuman.cache.settings", "shuman.cache.products",
-    "shuman.pref.dark",
+    "shuman.pref.dark", "shuman.cache.banners", "shuman.pref.lang",
 ]
 
 

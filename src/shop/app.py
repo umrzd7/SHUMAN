@@ -12,6 +12,7 @@ from .chat_ui import ChatScreens
 from .data import (BY_ID, CATEGORIES, COLOR_INFO, PRODUCTS, SIZE_GUIDE_PANTS, SIZE_GUIDE_TOPS,
                    discount_percent, image_for)
 from .state import Store, order_text
+from .banners import STYLES as BANNER_STYLES
 from .storage import KV
 from .sync import CUSTOMER_STEPS, Cloud, OrderError, step_index
 from .theme import (EASE as T_EASE, FAST, FONTS, HERO_GRADIENTS, MAX_WIDTH, NORMAL, SERIF, SPRING, C, app_theme,
@@ -713,7 +714,50 @@ class ShumanApp:
         self.go("/catalog")
 
     # ------------------------------------------------------------------- home
+    def banner_action(self, target, bid=None):
+        """Тугмаи баннер: ба куҷо мебарад (catalog / sale / new / cat:<id> / chat / url:<…>)."""
+        def go(e=None):
+            if bid:
+                self.bg(lambda: self.cloud.track_banner(bid, "click"))
+            t = (target or "catalog").strip()
+            if t == "sale":
+                self.open_category("all", "sale")
+            elif t == "new":
+                self.open_category("all", "new")
+            elif t.startswith("cat:"):
+                self.open_category(t[4:])
+            elif t == "chat":
+                self.go("/chat")
+            elif t.startswith("url:") and t[4:].startswith("https://"):
+                self.open_url(t[4:])
+            else:
+                self.open_category("all")
+        return go
+
+    def banner_product(self, target, i=0):
+        """Акси аслии либос барои баннер: аз категорияи тугма, тахфиф ё навигариҳо."""
+        t = (target or "").strip()
+        pool = []
+        if t.startswith("cat:"):
+            pool = [p for p in PRODUCTS if p["category"] == t[4:]]
+        elif t == "sale":
+            pool = sorted([p for p in PRODUCTS if discount_percent(p)], key=discount_percent, reverse=True)
+        elif t == "new":
+            pool = [p for p in PRODUCTS if "new" in p["tags"]]
+        pool = pool or [p for p in PRODUCTS if p["category"] in ("jackets", "sweaters", "shirts", "hoodies")] \
+            or PRODUCTS
+        return pool[i % len(pool)] if pool else None
+
     def hero_slides(self):
+        live = [b for b in (self.cloud.banners or []) if b.get("position", "home_top") == "home_top"]
+        if live:  # баннерҳое, ки админ интихоб кардааст
+            return [{
+                "badge": b.get("badge", ""), "title": b.get("title", ""), "sub": b.get("subtitle", ""),
+                "cta": b.get("cta_label") or "Дидан", "action": self.banner_action(b.get("target"), b.get("id")),
+                "img": self.banner_product(b.get("target"), i), "image_url": b.get("image_url") or "",
+                "style": b.get("style") or "cognac",
+                "icon": b.get("icon") or "", "discount": b.get("discount") or "",
+            } for i, b in enumerate(live[:8])]
         slides = [{
             "badge": config.HERO_BADGE, "title": config.HERO_TITLE.replace("\\n", "\n"),
             "sub": config.HERO_SUBTITLE, "cta": "Харид кардан", "action": lambda e: self.open_category("all"),
@@ -734,24 +778,40 @@ class ShumanApp:
         return slides
 
     def hero_slide(self, s, i, height):
-        g = HERO_GRADIENTS[i % len(HERO_GRADIENTS)]
+        g = BANNER_STYLES.get(s.get("style") or "", HERO_GRADIENTS[i % len(HERO_GRADIENTS)])
         w = self.width
         compact = w < 600
-        img = None
-        if s.get("img") and w >= 340:
-            side = min(height * (0.62 if compact else 0.8), (min(w, MAX_WIDTH) - 36) * 0.36)
-            img = ft.Container(width=side, height=side, border_radius=12,
-                               image=ft.DecorationImage(src=image_for(s["img"]), fit=ft.ImageFit.COVER),
-                               rotate=0.0, border=hairline(C.BORDER_FOCUS), shadow=[ft.BoxShadow(blur_radius=20, color=C.SHADOW,
-                                                                 offset=ft.Offset(0, 10))])
+        side = min(height * (0.62 if compact else 0.8), (min(w, MAX_WIDTH) - 36) * 0.36)
+        art = None
+        if w >= 340:
+            if s.get("image_url"):
+                art = ft.Container(width=side, height=side, border_radius=12, border=hairline(C.BORDER_FOCUS),
+                                   image=ft.DecorationImage(src=s["image_url"], fit=ft.ImageFit.COVER))
+            elif s.get("img"):
+                art = ft.Container(width=side, height=side, border_radius=12,
+                                   image=ft.DecorationImage(src=image_for(s["img"]), fit=ft.ImageFit.COVER),
+                                   border=hairline(C.BORDER_FOCUS),
+                                   shadow=[ft.BoxShadow(blur_radius=20, color=C.SHADOW, offset=ft.Offset(0, 10))])
+            elif s.get("icon"):  # нақши хаттӣ дар доираи борик — барои ҷашнҳо
+                art = ft.Container(
+                    ft.Icon(icon(s["icon"]), color=C.PRIMARY, size=side * 0.42), width=side, height=side,
+                    border_radius=side / 2, alignment=ft.alignment.center, bgcolor="#14C29B61",
+                    border=ft.border.all(1, C.BORDER_FOCUS))
         ell = ft.TextOverflow.ELLIPSIS
         tsize = (20 if w < 360 else 23) if compact else 34
         items = []
+        top = []
         if s.get("badge"):
-            items.append(ft.Container(
+            top.append(ft.Container(
                 ft.Text(s["badge"].upper(), size=9 if compact else 11, weight=ft.FontWeight.W_600, color=C.PRIMARY,
                         max_lines=1, overflow=ell, style=ft.TextStyle(letter_spacing=0.9 if compact else 1.6)),
-                border=hairline(C.BORDER_FOCUS), border_radius=10, padding=ft.padding.symmetric(horizontal=10, vertical=5)))
+                border=hairline(C.BORDER_FOCUS), border_radius=6, padding=ft.padding.symmetric(horizontal=10, vertical=5)))
+        if s.get("discount"):
+            top.append(ft.Container(ft.Text(s["discount"], size=11, weight=ft.FontWeight.W_700, color=C.ON_PRIMARY),
+                                    bgcolor=C.PRIMARY, border_radius=6,
+                                    padding=ft.padding.symmetric(horizontal=8, vertical=5)))
+        if top:
+            items.append(ft.Row(top, spacing=6, wrap=True))
         items += [
             ft.Text(s["title"], size=tsize + 4, weight=ft.FontWeight.W_600, color=C.TEXT, max_lines=2, overflow=ell,
                     font_family=SERIF, style=ft.TextStyle(letter_spacing=-0.4, height=1.05)),
@@ -759,7 +819,7 @@ class ShumanApp:
             ft.Container(
                 ft.Row([ft.Text(s["cta"], color=C.ON_PRIMARY, size=13, weight=ft.FontWeight.W_700, max_lines=1),
                         ft.Icon(IC.ARROW_FORWARD_ROUNDED, color=C.ON_PRIMARY, size=16)], tight=True, spacing=6),
-                bgcolor=C.PRIMARY, border_radius=12, padding=ft.padding.symmetric(horizontal=16, vertical=9),
+                bgcolor=C.PRIMARY, border_radius=8, padding=ft.padding.symmetric(horizontal=16, vertical=9),
                 on_click=s["action"], ink=True),
         ]
         text_col = ft.Column(items, spacing=8 if compact else 10, alignment=ft.MainAxisAlignment.CENTER,
@@ -768,26 +828,28 @@ class ShumanApp:
             key=f"slide{i}", height=height, border_radius=12, border=hairline(),
             padding=ft.padding.only(left=20 if compact else 28, right=14, top=16, bottom=16),
             gradient=ft.LinearGradient(begin=ft.alignment.top_left, end=ft.alignment.bottom_right, colors=g),
-            content=ft.Row([ft.Container(text_col, expand=True)] + ([img] if img else []),
+            content=ft.Row([ft.Container(text_col, expand=True)] + ([art] if art else []),
                            vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=10),
         )
 
     def hero(self):
         slides = self.hero_slides()
         height = 216 if self.width < 700 else 300
-        state = {"i": 0}
+        state = {"i": 0, "manual": 0.0, "dx": 0.0}
         switcher = ft.AnimatedSwitcher(self.hero_slide(slides[0], 0, height),
-                                       transition=ft.AnimatedSwitcherTransition.FADE, duration=550,
-                                       reverse_duration=300, switch_in_curve=EASE, switch_out_curve=EASE)
+                                       transition=ft.AnimatedSwitcherTransition.FADE, duration=450,
+                                       reverse_duration=260, switch_in_curve=EASE, switch_out_curve=EASE)
         dots = ft.Row(alignment=ft.MainAxisAlignment.CENTER, spacing=6)
 
         def paint():
-            dots.controls = [ft.Container(width=22 if j == state["i"] else 8, height=8, border_radius=4,
+            dots.controls = [ft.Container(width=22 if j == state["i"] else 8, height=6, border_radius=3,
                                           bgcolor=C.PRIMARY if j == state["i"] else C.BORDER, animate=NORMAL,
-                                          on_click=lambda e, j=j: show(j))
+                                          on_click=lambda e, j=j: show(j, True), padding=ft.padding.all(0))
                              for j in range(len(slides))]
 
-        def show(j):
+        def show(j, manual=False):
+            if manual:
+                state["manual"] = time.time()  # пас аз ивази дастӣ автоплей каме таваққуф мекунад
             state["i"] = j % len(slides)
             switcher.content = self.hero_slide(slides[state["i"]], state["i"], height)
             paint()
@@ -795,6 +857,27 @@ class ShumanApp:
                 self.page.update(switcher, dots)
             except Exception:
                 pass
+
+        # ивази дастӣ: бо ангушт ба чап / рост кашидан
+        def drag_start(e):
+            state["dx"] = 0.0
+
+        def drag_update(e):
+            d = getattr(e, "primary_delta", None)
+            if d is None:
+                d = getattr(e, "delta_x", 0) or 0
+            state["dx"] += float(d or 0)
+
+        def drag_end(e):
+            v = getattr(e, "primary_velocity", None)
+            if v is None:
+                v = getattr(e, "velocity_x", 0) or 0
+            dx = state["dx"]
+            if dx < -30 or (v or 0) < -250:
+                show(state["i"] + 1, True)
+            elif dx > 30 or (v or 0) > 250:
+                show(state["i"] - 1, True)
+            state["dx"] = 0.0
 
         paint()
         self._carousel += 1
@@ -805,22 +888,45 @@ class ShumanApp:
                 await asyncio.sleep(5)
                 if token != self._carousel:
                     return
+                if time.time() - state["manual"] < 8:
+                    continue
                 if self.shell_tab == "/" and len(self.page.views) == 1 and len(slides) > 1:
                     show(state["i"] + 1)
 
-        if len(slides) > 1:
-            self.run_async(autoplay)
-        return ft.Column([switcher, dots] if len(slides) > 1 else [switcher], spacing=12)
+        if len(slides) == 1:
+            return ft.Column([switcher], spacing=12)
+        self.run_async(autoplay)
+        swipe = ft.GestureDetector(content=switcher, on_horizontal_drag_start=drag_start,
+                                   on_horizontal_drag_update=drag_update, on_horizontal_drag_end=drag_end,
+                                   drag_interval=10)
+        controls = [swipe]
+        if self.width >= 700:  # дар экрани калон тугмаҳои тир ҳам
+            arrow = lambda ic, d: ft.Container(  # noqa: E731
+                ft.Icon(ic, size=18, color=C.PRIMARY), width=34, height=34, border_radius=8, border=hairline(),
+                alignment=ft.alignment.center, ink=True, on_click=lambda e: show(state["i"] + d, True))
+            controls.append(ft.Row([arrow(IC.CHEVRON_LEFT_ROUNDED, -1), dots, arrow(IC.CHEVRON_RIGHT_ROUNDED, 1)],
+                                   alignment=ft.MainAxisAlignment.CENTER, spacing=14))
+        else:
+            controls.append(dots)
+        return ft.Column(controls, spacing=12)
+
+    def category_thumb(self, cid, size=68):
+        p = next((x for x in PRODUCTS if x["category"] == cid and "new" in x["tags"]), None) or \
+            next((x for x in PRODUCTS if x["category"] == cid), None)
+        if p is None:
+            return ft.Container(ft.Image(src=f"icons/cat_{cid}.png", width=32, height=32, fit=ft.ImageFit.CONTAIN),
+                                width=size, height=size, border_radius=12, bgcolor=C.SURFACE, border=hairline(),
+                                alignment=ft.alignment.center)
+        return ft.Container(width=size, height=size, border_radius=12, bgcolor=C.SURFACE,
+                            border=hairline(C.BORDER_FOCUS), clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
+                            image=ft.DecorationImage(src=image_for(p), fit=ft.ImageFit.COVER))
 
     def home(self):
         cats = ft.Row(scroll=ft.ScrollMode.HIDDEN, spacing=12, controls=[
             self.enter(ft.Container(
                 ft.Column([
-                    # иконаҳои хаттии худи SHUMAN (биринҷӣ), на иконаҳои умумии Material
-                    ft.Container(ft.Image(src=f"icons/cat_{c['id']}.png", width=32, height=32,
-                                          fit=ft.ImageFit.CONTAIN),
-                                 width=68, height=68, border_radius=12, bgcolor=C.SURFACE, border=hairline(),
-                                 alignment=ft.alignment.center),
+                    # акси аслии маҳсулоти ҳамин категория (футболка, свитер, куртка …)
+                    self.category_thumb(c["id"]),
                     ft.Text(c["name"], size=11, color=C.SUB, weight=ft.FontWeight.W_600,
                             style=ft.TextStyle(letter_spacing=0.3)),
                 ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=8),

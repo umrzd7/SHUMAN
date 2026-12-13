@@ -5,11 +5,30 @@ import urllib.parse
 import flet as ft
 
 from . import config, remote
+from . import banners as bn
 from .data import CATEGORIES, COLOR_INFO, DEFAULT_PRODUCTS, GARMENTS, TAGS, image_for
 from .state import order_text
 from .sync import NEXT_STATUSES, ORDER_STATUSES, status_label
 from .theme import (EASE, SERIF, C, card, chip, danger_button, field, ghost_button, hairline, label, money,
                     primary_button, serif, shadow, text, title)
+
+def app_icon(IC, name):
+    return getattr(IC, name or "CAMPAIGN_OUTLINED", None) or IC.CAMPAIGN_OUTLINED
+
+
+def _d(v, iso=False):
+    """Сана аз ISO: «21.03» ё «2027-03-21»."""
+    if not v:
+        return ""
+    s = str(v)[:10]
+    if iso:
+        return s
+    try:
+        y, m, d = s.split("-")
+        return f"{d}.{m}"
+    except ValueError:
+        return s
+
 
 def status_colors(status):
     """Рангҳои ҳолат — бе сабз: биринҷ, коняк, шампан ва оксблад."""
@@ -53,6 +72,8 @@ class AdminPanel:
                 self.orders = self.cloud.admin_orders()
             elif self.tab == "products" and (force or self.products is None):
                 self.products = self.cloud.admin_products()
+            elif self.tab == "banners" and (force or getattr(self, "banner_rows", None) is None):
+                self.banner_rows = self.cloud.admin_banners()
         except remote.ApiError as e:
             self.error = e.message
             if e.status == 401:
@@ -86,6 +107,7 @@ class AdminPanel:
     # ------------------------------------------------------------------ view
     ROLE_LABELS = {"owner": "Соҳиб", "super_admin": "Супер-админ", "marketing": "Маркетинг"}
     SECTIONS = {"orders": "Фармоишҳо", "products": "Маҳсулот", "settings": "Маълумоти мағоза",
+                "banners": "Баннерҳо ва ҷашнҳо",
                 "staff": "Админҳо"}
 
     def guard(self):
@@ -130,6 +152,8 @@ class AdminPanel:
             content += self.orders_tab()
         elif section == "products":
             content += self.products_tab()
+        elif section == "banners":
+            content += self.banners_tab()
         elif section == "staff":
             content += self.staff_tab()
         else:
@@ -224,6 +248,8 @@ class AdminPanel:
             rows += [row(IC.RECEIPT_LONG_OUTLINED, "Фармоишҳо", "/admin/orders", "Ҳолат, пардохт, таърих",
                          new_orders),
                      row(IC.CHECKROOM, "Маҳсулот ва анбор", "/admin/products", "Илова, таҳрир, миқдор")]
+        rows.append(row(IC.CAMPAIGN_OUTLINED, "Баннерҳо ва ҷашнҳо", "/admin/banners",
+                        "Наврӯз, Рамазон, тахфифҳо — шаблонҳо"))
         rows.append(row(IC.CHAT_BUBBLE_OUTLINE_ROUNDED, "Чатҳо", "/admin/chats", "Паёмҳои мизоҷон",
                         self.unread_chats))
         if self.cloud.is_admin:
@@ -249,6 +275,218 @@ class AdminPanel:
         return app.sub_view("/admin", "Панели админ", body,
                             actions=[ft.IconButton(IC.REFRESH_ROUNDED, icon_color=C.PRIMARY, tooltip="Нав кардан",
                                                    on_click=reload)])
+
+    # --------------------------------------------------------------- banners
+    def banners_tab(self):
+        """Баннерҳои саҳифаи асосӣ: рӯйхати ҷорӣ + китобхонаи шаблонҳо (ҷашнҳо, фаслҳо, тахфифҳо)."""
+        app = self.app
+        IC = app.IC
+        rows = getattr(self, "banner_rows", None) or []
+        bn.register_templates()
+        bn.register_translations(rows)
+        live_n = sum(1 for b in rows if bn.is_live(b))
+
+        def reload():
+            self.banner_rows = None
+            app.bg(app.sync_public)
+            app.refresh()
+
+        def mini(style, ic, title_, w=None, h=64):
+            g = bn.STYLES.get(style, bn.STYLES["cognac"])
+            return ft.Container(
+                ft.Row([ft.Text(str(title_).replace("\n", " "), size=13, weight=ft.FontWeight.W_600, color=C.TEXT,
+                                font_family=SERIF, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS, expand=True),
+                        ft.Icon(app_icon(IC, ic), size=22, color=C.PRIMARY)], spacing=8),
+                width=w, height=h, border_radius=8, padding=ft.padding.symmetric(horizontal=12, vertical=8),
+                gradient=ft.LinearGradient(begin=ft.alignment.top_left, end=ft.alignment.bottom_right, colors=g),
+                border=hairline())
+
+        def status_text(b):
+            if not b.get("active") or b.get("status") != "published":
+                return "Хомӯш", C.MUTED
+            if bn.is_live(b):
+                return "Дар саҳифаи асосӣ", C.SUCCESS
+            return "Бо сана · " + _d(b.get("starts_at")) + " – " + _d(b.get("ends_at")), C.PRIMARY
+
+        def toggle(b, on):
+            vals = {"status": "published", "active": True} if on else {"active": False}
+            self.run(lambda: self.cloud.update_banner(b["id"], vals), "Нигоҳ дошта шуд", reload=False,
+                     after=reload)
+
+        def move(b, d):
+            self.run(lambda: self.cloud.update_banner(b["id"], {"priority": max(0, int(b.get("priority") or 100) + d)}),
+                     reload=False, after=reload)
+
+        def remove(b):
+            self.confirm("Баннерро нест кардан?", str(b.get("title", "")).replace("\n", " "),
+                         lambda: self.run(lambda: self.cloud.delete_banner(b["id"]), "Нест шуд", reload=False,
+                                          after=reload))
+
+        items = [card(ft.Column([
+            label("Ҳоло дар саҳифаи асосӣ"),
+            ft.Text(f"Баннерҳои фаъол ({live_n})", size=15, weight=ft.FontWeight.W_600, color=C.TEXT),
+            ft.Text("Шаблонро интихоб кунед, таҳрир кунед ё хомӯш кунед. Мизоҷон баннерҳоро ҳам худкор, "
+                    "ҳам бо ангушт иваз мекунанд.", size=13, color=C.SUB),
+        ], spacing=8))]
+        if not rows:
+            items.append(ft.Text("Ҳоло баннер нест — дар саҳифаи асосӣ баннерҳои пешфарз нишон дода мешаванд.",
+                                 size=13, color=C.MUTED))
+        for b in rows:
+            st_txt, st_col = status_text(b)
+            items.append(card(ft.Column([
+                mini(b.get("style"), b.get("icon"), b.get("title", "")),
+                ft.Row([ft.Text(st_txt, size=12, color=st_col, expand=True),
+                        ft.Text(f"👁 {b.get('impressions', 0)}  ·  ↗ {b.get('clicks', 0)}", size=11, color=C.MUTED)]),
+                ft.Row([
+                    ft.Switch(value=bool(b.get("active")) and b.get("status") == "published",
+                              active_color=C.PRIMARY, on_change=lambda e, b=b: toggle(b, e.control.value)),
+                    ft.Container(expand=True),
+                    ft.IconButton(IC.ARROW_UPWARD_ROUNDED, icon_color=C.SUB, tooltip="Боло",
+                                  on_click=lambda e, b=b: move(b, -10)),
+                    ft.IconButton(IC.ARROW_DOWNWARD_ROUNDED, icon_color=C.SUB, tooltip="Поён",
+                                  on_click=lambda e, b=b: move(b, 10)),
+                    ft.IconButton(IC.EDIT_OUTLINED, icon_color=C.PRIMARY, tooltip="Таҳрир",
+                                  on_click=lambda e, b=b: self.banner_editor(b)),
+                    ft.IconButton(IC.DELETE_OUTLINE, icon_color=C.DANGER, tooltip="Нест кардан",
+                                  on_click=lambda e, b=b: remove(b)),
+                ], spacing=0),
+            ], spacing=8), padding=12))
+
+        # китобхонаи шаблонҳо
+        used = {b.get("template") for b in rows}
+        for gid, gname in bn.GROUPS:
+            items.append(ft.Container(label(gname), padding=ft.padding.only(top=10)))
+            tiles = []
+            for t in [x for x in bn.TEMPLATES if x["group"] == gid]:
+                s0, e0 = bn.suggested_dates(t)
+                when = f"{s0.strftime('%d.%m')} – {e0.strftime('%d.%m')}" if s0 else "Бе сана"
+                tiles.append(ft.Container(ft.Column([
+                    mini(t["style"], t["icon"], t["tg"][1], h=72),
+                    ft.Row([ft.Text(t["tg"][0].title(), size=12, weight=ft.FontWeight.W_600, color=C.TEXT,
+                                    expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                            ft.Icon(IC.CHECK_CIRCLE_OUTLINE, size=14, color=C.SUCCESS, visible=t["id"] in used)]),
+                    ft.Text(when, size=11, color=C.MUTED),
+                ], spacing=6), width=168, on_click=lambda e, t=t: self.template_dialog(t), ink=True,
+                    border_radius=8, padding=4))
+            items.append(ft.Row(tiles, wrap=True, spacing=10, run_spacing=10))
+        return items
+
+    def template_dialog(self, t):
+        app = self.app
+        s0, e0 = bn.suggested_dates(t)
+
+        def add(publish, scheduled):
+            self.page.close(dlg)
+
+            def done():
+                self.banner_rows = None
+                app.bg(app.sync_public)
+                app.refresh()
+
+            msg = ("Баннер ба саҳифаи асосӣ илова шуд ✓" if publish and not scheduled else
+                   "Баннер бо сана гузошта шуд ✓" if publish else "Ҳамчун сиёҳнавис нигоҳ дошта шуд")
+            self.run(lambda: self.cloud.create_banner(bn.to_row(t, publish, scheduled)), msg, reload=False,
+                     after=done)
+
+        g = bn.STYLES.get(t["style"])
+        preview = ft.Container(ft.Row([
+            ft.Column([
+                ft.Text(t["tg"][0], size=10, color=C.PRIMARY, weight=ft.FontWeight.W_600,
+                        style=ft.TextStyle(letter_spacing=1.2)),
+                ft.Text(t["tg"][1], size=24, color=C.TEXT, font_family=SERIF, weight=ft.FontWeight.W_600,
+                        style=ft.TextStyle(height=1.05)),
+                ft.Text(t["tg"][2], size=12, color=C.SUB),
+            ], spacing=6, expand=True),
+            ft.Icon(app_icon(app.IC, t["icon"]), size=40, color=C.PRIMARY),
+        ], spacing=10), padding=16, border_radius=10, border=hairline(),
+            gradient=ft.LinearGradient(begin=ft.alignment.top_left, end=ft.alignment.bottom_right, colors=g))
+        actions = [ghost_button("Сиёҳнавис", lambda e: add(False, False), height=44),
+                   primary_button("Ҳозир нашр кардан", lambda e: add(True, False), height=44)]
+        if s0:
+            actions.insert(1, ghost_button(f"Бо сана · {s0.strftime('%d.%m')} – {e0.strftime('%d.%m')}",
+                                           lambda e: add(True, True), height=44))
+        dlg = ft.AlertDialog(
+            modal=False, bgcolor=C.SURFACE, shape=ft.RoundedRectangleBorder(radius=12),
+            title=ft.Text("Шаблон", font_family=SERIF, size=24, weight=ft.FontWeight.W_600, color=C.TEXT),
+            content=ft.Container(ft.Column([
+                preview,
+                ft.Text("Матн ба се забон тайёр аст. Баъд аз илова кардан онро таҳрир кардан мумкин аст.",
+                        size=12, color=C.MUTED),
+            ], spacing=12, tight=True), width=420),
+            actions=[ft.Column(actions, spacing=8, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)],
+        )
+        self.page.open(dlg)
+
+    def banner_editor(self, b):
+        app = self.app
+        IC = app.IC
+        f = {k: b.get(k) or "" for k in ("badge", "title", "subtitle", "cta_label", "discount", "target", "style")}
+        f["start"], f["end"] = _d(b.get("starts_at"), iso=True), _d(b.get("ends_at"), iso=True)
+
+        def setv(k):
+            def h(e):
+                f[k] = e.control.value or ""
+            return h
+
+        fields = [
+            field("Тамға", f["badge"], setv("badge"), IC.SELL_OUTLINED),
+            field("Сарлавҳа (то 2 сатр)", f["title"], setv("title"), IC.TITLE, multiline=True),
+            field("Матн", f["subtitle"], setv("subtitle"), IC.NOTES, multiline=True),
+            field("Тугма", f["cta_label"], setv("cta_label"), IC.SMART_BUTTON),
+            field("Тахфиф (масалан −20%)", f["discount"], setv("discount"), IC.LOCAL_OFFER_OUTLINED),
+            field("Оғоз (СССС-ММ-РР, ихтиёрӣ)", f["start"], setv("start"), IC.EVENT),
+            field("Анҷом (СССС-ММ-РР, ихтиёрӣ)", f["end"], setv("end"), IC.EVENT_BUSY),
+        ]
+        target = ft.Dropdown(label="Тугма ба куҷо мебарад", value=f["target"] or "catalog", border_radius=8,
+                             border_color=C.BORDER, options=[
+                                 ft.dropdown.Option("catalog", "Каталог"), ft.dropdown.Option("sale", "Тахфифҳо"),
+                                 ft.dropdown.Option("new", "Навигариҳо"), ft.dropdown.Option("chat", "Чат"),
+                             ] + [ft.dropdown.Option(f"cat:{c['id']}", c["name"]) for c in CATEGORIES
+                                  if c["id"] != "all"],
+                             on_change=lambda e: f.__setitem__("target", e.control.value))
+        style = ft.Dropdown(label="Ранг", value=f["style"] or "cognac", border_radius=8, border_color=C.BORDER,
+                            options=[ft.dropdown.Option(k, k.title()) for k in bn.STYLES],
+                            on_change=lambda e: f.__setitem__("style", e.control.value))
+
+        def save(e):
+            import re as _re
+
+            vals = {k: f[k].strip() for k in ("badge", "title", "subtitle", "cta_label", "discount")}
+            if not vals["title"]:
+                fields[1].error_text = "Сарлавҳаро нависед"
+                self.page.update()
+                return
+            for k, src in (("starts_at", "start"), ("ends_at", "end")):
+                v = f[src].strip()
+                if v and not _re.match(r"^\d{4}-\d{2}-\d{2}$", v):
+                    app.toast("Санаро чун 2027-03-21 нависед", C.DANGER)
+                    return
+                vals[k] = (v + ("T00:00:00+05:00" if k == "starts_at" else "T23:59:00+05:00")) if v else None
+            vals["target"], vals["style"] = f["target"] or "catalog", f["style"] or "cognac"
+            # матни тоҷикӣ иваз шуд → тарҷумаи кӯҳнаи шаблон дигар мувофиқ нест
+            for k, ru, en in (("badge", "badge_ru", "badge_en"), ("title", "title_ru", "title_en"),
+                              ("subtitle", "subtitle_ru", "subtitle_en"), ("cta_label", "cta_ru", "cta_en")):
+                if vals[k] != (b.get(k) or ""):
+                    vals[ru] = vals[en] = ""
+            self.page.close(dlg)
+
+            def done():
+                self.banner_rows = None
+                app.bg(app.sync_public)
+                app.refresh()
+
+            self.run(lambda: self.cloud.update_banner(b["id"], vals), "Нигоҳ дошта шуд ✓", reload=False, after=done)
+
+        dlg = ft.AlertDialog(
+            bgcolor=C.SURFACE, shape=ft.RoundedRectangleBorder(radius=12), scrollable=True,
+            title=ft.Text("Таҳрири баннер", font_family=SERIF, size=24, weight=ft.FontWeight.W_600, color=C.TEXT),
+            content=ft.Container(ft.Column(fields + [target, style, ft.Text(
+                "Агар матнро иваз кунед, дар русӣ ва англисӣ ҳам матни нави шумо нишон дода мешавад.", size=11, color=C.MUTED)], spacing=10, tight=True),
+                width=440),
+            actions=[ghost_button("Бекор", lambda e: self.page.close(dlg), height=44),
+                     primary_button("Нигоҳ доштан", save, height=44)],
+        )
+        self.page.open(dlg)
 
     # ----------------------------------------------------------------- staff
     def staff_tab(self):

@@ -4,6 +4,7 @@ import secrets
 import time
 import urllib.parse
 
+from . import banners as banners_mod
 from . import config, remote
 from .data import BY_ID, DEFAULT_PRODUCTS, normalize_product, set_products, to_row
 
@@ -64,6 +65,7 @@ PROFILE_KEYS = ("name", "phone", "city", "address")
 
 class Cloud:
     def __init__(self, page, store, kv=None):
+        self.banners = []
         self.page = page
         self.kv = kv or page.client_storage
         self.store = store
@@ -102,9 +104,14 @@ class Cloud:
         products = self._get("cache.products", None)
         if isinstance(products, list) and products:
             set_products(products)
+        cached = self._get("cache.banners", None)
+        if isinstance(cached, list):
+            self.banners = [b for b in cached if isinstance(b, dict) and banners_mod.is_live(b)]
+            banners_mod.register_translations(self.banners)
 
     def _snapshot(self):
-        return json.dumps([config.current_settings(), [to_row(p) for p in BY_ID.values()]],
+        return json.dumps([config.current_settings(), [to_row(p) for p in BY_ID.values()],
+                           [(b.get("id"), b.get("title"), b.get("updated_at")) for b in (self.banners or [])]],
                           ensure_ascii=False, sort_keys=True)
 
     def fetch(self):
@@ -117,6 +124,15 @@ class Cloud:
             settings = {r["key"]: r["value"] for r in rows if isinstance(r, dict) and "key" in r}
             config.apply_settings(settings)
             self._set("cache.settings", config.current_settings())
+            try:  # баннерҳои саҳифаи асосӣ (танҳо нашршуда ва дар мӯҳлат)
+                brows = remote.select("banners", "select=*&status=eq.published&active=eq.true"
+                                                 "&order=priority.asc,created_at.desc&limit=20") or []
+                brows = [b for b in brows if banners_mod.is_live(b)]
+                banners_mod.register_translations(brows)
+                self.banners = brows
+                self._set("cache.banners", brows)
+            except Exception:  # noqa: BLE001
+                pass
             products = remote.select("products", "select=*&active=eq.true&order=sort.asc,name.asc")
             if isinstance(products, list) and products:
                 set_products(products)
@@ -520,6 +536,27 @@ class Cloud:
     def set_conversation_status(self, conv_id, status):
         self._authed(remote.update, "conversations", {"id": int(conv_id)}, {"status": status})
 
+    # --- баннерҳо (админ / маркетинг) -------------------------------------
+    def admin_banners(self):
+        return self._authed(remote.select, "banners", "select=*&order=priority.asc,created_at.desc&limit=100") or []
+
+    def create_banner(self, row):
+        row = dict(row, created_by=self.session.get("user_id"))
+        self._authed(remote.insert, "banners", row)
+
+    def update_banner(self, bid, values):
+        values = dict(values, updated_at=_now_iso())
+        self._authed(remote.update, "banners", {"id": int(bid)}, values)
+
+    def delete_banner(self, bid):
+        self._authed(remote.delete, "banners", {"id": int(bid)})
+
+    def track_banner(self, bid, kind="click"):
+        try:
+            remote.rpc("banner_track", {"p_id": int(bid), "p_kind": kind})
+        except Exception:  # noqa: BLE001
+            pass
+
     # --- админҳо ----------------------------------------------------------
     def list_staff(self):
         return self._authed(remote.rpc, "admin_list_staff", {}) or []
@@ -533,6 +570,12 @@ class Cloud:
     def set_support_access(self, user_id, allowed):
         self._authed(remote.rpc, "admin_set_support_access", {"p_user": user_id, "p_allowed": bool(allowed)})
 
+
+
+def _now_iso():
+    import datetime as _dt
+
+    return _dt.datetime.now(_dt.timezone.utc).isoformat()
 
 
 def _fmt(v):

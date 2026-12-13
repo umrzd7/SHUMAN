@@ -99,7 +99,7 @@ def main():
             # панели админ
             app.cloud.login(FakeServer.ADMIN, "pw")
             app.cloud.seed_products()
-            for route in ("/admin", "/admin/orders", "/admin/products", "/admin/settings", "/admin/staff",
+            for route in ("/admin", "/admin/orders", "/admin/products", "/admin/settings", "/admin/staff", "/admin/banners",
                           "/admin/chats", "/admin/chat/1"):
                 app.admin.orders = app.admin.products = app.admin.stats = app.admin.staff = None
                 app.chat.inbox = None
