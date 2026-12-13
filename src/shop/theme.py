@@ -83,11 +83,26 @@ def money(v):
         return "0 смн"
 
 
+def _safe(cls, **kw):
+    """Танҳо параметрҳоеро медиҳад, ки версияи насбшудаи Flet медонад."""
+    import inspect
+
+    try:
+        params = inspect.signature(cls.__init__).parameters
+        if not any(p.kind == p.VAR_KEYWORD for p in params.values()):
+            kw = {k: v for k, v in kw.items() if k in params}
+    except (TypeError, ValueError):
+        pass
+    return cls(**kw)
+
+
 def app_theme():
-    return ft.Theme(
+    return _safe(
+        ft.Theme,
         font_family=SANS,
         color_scheme_seed=C.PRIMARY,
-        color_scheme=ft.ColorScheme(
+        color_scheme=_safe(
+            ft.ColorScheme,
             primary=C.PRIMARY, on_primary=C.ON_PRIMARY, secondary=C.COGNAC, on_secondary=C.TEXT,
             surface=C.SURFACE, on_surface=C.TEXT, error=C.DANGER, on_error=C.ON_PRIMARY,
             outline=C.BORDER, outline_variant=C.BORDER, surface_tint="#00000000",
