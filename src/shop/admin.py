@@ -8,7 +8,7 @@ from . import config, remote
 from . import banners as bn
 from .data import CATEGORIES, COLOR_INFO, DEFAULT_PRODUCTS, GARMENTS, TAGS, image_for
 from .state import order_text
-from .sync import NEXT_STATUSES, ORDER_STATUSES, status_label
+from .sync import CUSTOMER_STEPS, NEXT_STATUSES, ORDER_STATUSES, STEP_OF, status_label
 from .theme import (EASE, SERIF, C, card, chip, danger_button, field, ghost_button, hairline, label, money,
                     primary_button, serif, shadow, text, title)
 
@@ -28,6 +28,13 @@ def _d(v, iso=False):
         return f"{d}.{m}"
     except ValueError:
         return s
+
+
+# Қадамҳои асосӣ барои як ламс (миёнаҳои «омода / бастабандӣ» дар «Тафсилот» мемонанд)
+QUICK_NEXT = {"new": "confirmed", "confirmed": "shipped", "processing": "shipped", "packed": "shipped",
+              "shipped": "delivered"}
+QUICK_LABEL = {"confirmed": "Тасдиқ кардан", "shipped": "Ба роҳ фиристодан", "delivered": "Расонида шуд"}
+QUICK_ICON = {"confirmed": "CHECK_ROUNDED", "shipped": "LOCAL_SHIPPING_OUTLINED", "delivered": "DONE_ALL_ROUNDED"}
 
 
 def status_colors(status):
@@ -633,15 +640,49 @@ class AdminPanel:
                                    "Вақте ки мизоҷон фармоиш медиҳанд, онҳо дар ин ҷо пайдо мешаванд."))
         for o in shown:
             c = o.get("customer") or {}
+            code = o.get("status_code") or "new"
+            nxt = QUICK_NEXT.get(code)
+            stopped = code in ("cancelled", "returned")
+            idx = STEP_OF.get(code, 0)
+            progress = ft.Row([ft.Container(height=4, border_radius=2, expand=1,
+                                            bgcolor=(C.DANGER if stopped else C.PRIMARY) if (j <= idx or stopped)
+                                            else C.SURFACE_2) for j in range(len(CUSTOMER_STEPS))], spacing=4)
+            step_lbls = ft.Row([ft.Text(x, size=10, color=C.SUB if j != idx or stopped else C.PRIMARY, expand=1,
+                                        text_align=ft.TextAlign.CENTER, max_lines=1)
+                                for j, x in enumerate(CUSTOMER_STEPS)])
+            actions = [ft.Container(expand=True)]
+            if nxt:
+                actions.append(ft.Container(
+                    ft.Row([ft.Icon(getattr(IC, QUICK_ICON[nxt]), size=16, color=C.ON_PRIMARY),
+                            ft.Text(QUICK_LABEL[nxt], size=13, weight=ft.FontWeight.W_700, color=C.ON_PRIMARY)],
+                           tight=True, spacing=6),
+                    bgcolor=C.PRIMARY, border_radius=8, padding=ft.padding.symmetric(horizontal=14, vertical=9),
+                    ink=True, on_click=lambda e, o=o, nxt=nxt: self.quick_status(o, nxt)))
             items.append(card(ft.Column([
-                ft.Row([ft.Text(f"№ {o.get('number')}", weight=ft.FontWeight.W_800, color=C.TEXT, expand=True),
+                ft.Row([ft.Text(f"№ {o.get('number')}", weight=ft.FontWeight.W_800, color=C.TEXT, expand=True,
+                                selectable=True),
                         self.status_badge(o.get("status", ""))]),
                 ft.Text(f"{c.get('name', '')} · {c.get('phone', '')}", size=13, color=C.TEXT),
                 ft.Row([ft.Text(f"{self.fmt_date(o.get('created_at'))} · {c.get('city', '')}", size=12,
                                 color=C.SUB, expand=True),
                         ft.Text(money(o.get("total") or 0), weight=ft.FontWeight.W_800, color=C.PRIMARY)]),
-            ], spacing=6), padding=14, on_click=lambda e, o=o: self.order_dialog(o), ink=True))
+                progress, step_lbls,
+                ft.Row([ft.TextButton("Тафсилот", icon=IC.RECEIPT_LONG_OUTLINED,
+                                      on_click=lambda e, o=o: self.order_dialog(o),
+                                      style=ft.ButtonStyle(color=C.SUB))] + actions,
+                       vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            ], spacing=8), padding=14, on_click=lambda e, o=o: self.order_dialog(o), ink=True))
         return items
+
+    def quick_status(self, o, nxt):
+        """Як ламс: фармоишро ба қадами навбатӣ мебарад; мизоҷ инро дарҳол дар «Фармоишҳои ман» мебинад."""
+        label_ = status_label(nxt)
+
+        def do():
+            self.cloud.set_order_status(o["id"], nxt)
+
+        self.confirm(f"№ {o.get('number')}", f"{label_} · Мизоҷ инро дарҳол дар барнома мебинад",
+                     lambda: self.run(do, f"Ҳолат иваз шуд · {label_}"))
 
     def stat(self, value, label):
         return ft.Container(ft.Column([

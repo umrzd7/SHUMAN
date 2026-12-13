@@ -22,7 +22,7 @@ NEXT_STATUSES = {
     "shipped": ["delivered", "returned", "cancelled"], "delivered": ["returned"], "cancelled": [], "returned": [],
 }
 CUSTOMER_STEPS = ["Қабул шуд", "Тасдиқ шуд", "Дар роҳ", "Расонида шуд"]
-_STEP_OF = {"new": 0, "confirmed": 1, "processing": 1, "packed": 1, "shipped": 2, "delivered": 3}
+STEP_OF = _STEP_OF = {"new": 0, "confirmed": 1, "processing": 1, "packed": 1, "shipped": 2, "delivered": 3}
 
 ORDER_ERRORS = {
     "out_of_stock": "Баъзе андозаҳо ё рангҳо дигар дар анбор нестанд. Сабадро санҷед.",
@@ -66,6 +66,7 @@ PROFILE_KEYS = ("name", "phone", "city", "address")
 class Cloud:
     def __init__(self, page, store, kv=None):
         self.banners = []
+        self.last_changes = []
         self.page = page
         self.kv = kv or page.client_storage
         self.store = store
@@ -367,6 +368,7 @@ class Cloud:
         if not self.enabled:
             return False
         changed = False
+        before = {o["number"]: o.get("status") for o in self.store.orders}
         if self.logged_in:
             try:
                 rows = self._authed(remote.select, "orders",
@@ -402,6 +404,32 @@ class Cloud:
                         changed = True
             except Exception:
                 pass
+        # вақти ҳар қадам (Қабул → Тасдиқ → Дар роҳ → Расонида) ва ҳолати охирин
+        try:
+            toks = [o["token"] for o in self.store.orders if o.get("token")][:100]
+            fn = (lambda: self._authed(remote.rpc, "order_timeline", {"p_tokens": toks})) if self.logged_in \
+                else (lambda: remote.rpc("order_timeline", {"p_tokens": toks}))
+            rows = fn() if (toks or self.logged_in) else []
+            by_num = {}
+            for r in rows or []:
+                if isinstance(r, dict) and r.get("number"):
+                    by_num.setdefault(r["number"], {"status": r.get("status"), "steps": {}})
+                    by_num[r["number"]]["steps"][r.get("to_status") or "new"] = _local(r.get("at"))
+            for o in self.store.orders:
+                t = by_num.get(o["number"])
+                if not t:
+                    continue
+                if t["steps"] != o.get("steps"):
+                    o["steps"] = t["steps"]
+                    changed = True
+                lbl = status_label(t["status"])
+                if lbl != o.get("status"):
+                    o["status"] = lbl
+                    changed = True
+        except Exception:  # noqa: BLE001
+            pass
+        self.last_changes = [(o["number"], o["status"]) for o in self.store.orders
+                             if o["number"] in before and before[o["number"]] != o.get("status")]
         if changed:
             self.store.save_all()
         return changed
@@ -576,6 +604,19 @@ def _now_iso():
     import datetime as _dt
 
     return _dt.datetime.now(_dt.timezone.utc).isoformat()
+
+
+def _local(v):
+    """Вақти сервер (UTC) → вақти маҳаллии дастгоҳ: «13.12 20:33»."""
+    import datetime as _dt
+
+    try:
+        d = _dt.datetime.fromisoformat(str(v).replace("Z", "+00:00").replace(" ", "T"))
+        if d.tzinfo is None:
+            d = d.replace(tzinfo=_dt.timezone.utc)
+        return d.astimezone().strftime("%d.%m %H:%M")
+    except (ValueError, TypeError):
+        return ""
 
 
 def _fmt(v):

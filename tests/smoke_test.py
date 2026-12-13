@@ -174,13 +174,24 @@ class FakeServer:
             return {"number": number, "total": row["total"], "subtotal": sub, "discount": 0, "delivery": 20,
                     "status": "new", "duplicate": False}
         if "/rpc/orders_by_tokens" in path:
-            return [{"number": o["number"], "status": "shipped", "total": o["total"]}
+            return [{"number": o["number"], "status": o["status"], "total": o["total"]}
                     for o in self.tables["orders"] if o.get("client_token") in body["p_tokens"]]
+        if "/rpc/order_timeline" in path:
+            out = []
+            for o in self.tables["orders"]:
+                if o.get("client_token") in (body.get("p_tokens") or []) or (
+                        email and o.get("user_id") == "uid-" + email.split("@")[0]):
+                    out.append({"number": o["number"], "status": o["status"], "to_status": "new",
+                                "at": o["created_at"]})
+                    out += [{"number": o["number"], "status": o["status"], "to_status": h, "at": "2026-12-13T13:00:00+00:00"}
+                            for h in o.get("_hist", [])]
+            return out
         if "/rpc/admin_set_order_status" in path:
             assert email == self.ADMIN, "status change without admin"
             for o in self.tables["orders"]:
                 if o["id"] == body["p_order"]:
                     o["status"] = body["p_status"]
+                    o.setdefault("_hist", []).append(body["p_status"])
             return None
         if "/rpc/admin_record_payment" in path:
             assert email == self.ADMIN, "payment without admin"
@@ -515,6 +526,8 @@ def run_admin(width):
             assert "анбор" in str(err), str(err)
         assert app.store.cart and app.store.find_order(bad["number"] or "-") is None
         app.store.clear_cart()
+        first = next(o for o in server.tables["orders"] if o["number"] == app.store.orders[0]["number"])
+        first["status"], first["_hist"] = "shipped", ["confirmed", "shipped"]
         assert app.cloud.fetch_statuses() and app.store.orders[0]["status"] == "Дар роҳ", app.store.orders[0]["status"]
         # админ: ҳолат ва пардохт тавассути RPC-и сервер
         app.cloud.login(FakeServer.ADMIN, "pw")
@@ -606,6 +619,30 @@ def run_admin(width):
         n = len(server.tables["banners"])
         app.cloud.delete_banner(server.tables["banners"][0]["id"])
         assert len(server.tables["banners"]) == n - 1
+        # ҳолати фармоиш: админ як ламс → мизоҷ қадам ва вақтро мебинад
+        from shop.admin import QUICK_NEXT
+        app.store.add_to_cart("t01", "black", "M", 1)
+        newo = app.store.draft_order(cust)
+        app.cloud.submit_order(newo)
+        app.store.commit_order(newo, cust)
+        fresh = {o["number"] for o in server.tables["orders"] if o["status"] == "new"}
+        mine = [o for o in app.store.orders if o.get("token") and o["number"] in fresh]
+        assert mine, (newo.get("number"), newo.get("token"), [(o["number"], o["status"], o.get("client_token")) for o in server.tables["orders"]][-3:], [(o["number"], o.get("token")) for o in app.store.orders][:3])
+        if mine:
+            num = mine[0]["number"]
+            row = next(o for o in server.tables["orders"] if o["number"] == num)
+            for want, label_ in (("confirmed", "Тасдиқ шуд"), ("shipped", "Дар роҳ"), ("delivered", "Расонида шуд")):
+                code = row["status"]
+                assert QUICK_NEXT[code] == want, (code, want)
+                app.cloud.login(FakeServer.ADMIN, "pw")
+                app.cloud.set_order_status(row["id"], want)
+                app.cloud.fetch_statuses()
+                o = next(x for x in app.store.orders if x["number"] == num)
+                assert o["status"] == label_, o["status"]
+                assert (num, label_) in app.cloud.last_changes
+                assert o.get("steps", {}).get(want), o.get("steps")
+            page.go("/orders")
+            app.admin.orders = None
         for sec in ("orders", "products", "settings"):
             app.cloud.login(FakeServer.ADMIN, "pw")
             app.admin.orders = app.admin.products = None

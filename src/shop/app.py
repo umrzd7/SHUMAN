@@ -35,6 +35,10 @@ class _SafeIcons:
 IC = _SafeIcons()
 
 
+def hairline_div():
+    return ft.Container(height=1, bgcolor=C.BORDER)
+
+
 def icon(name):
     return getattr(IC, name)
 
@@ -146,6 +150,34 @@ class ShumanApp:
             [ft.Container(col, padding=ft.padding.only(left=side, right=side, top=top, bottom=bottom))],
             scroll=ft.ScrollMode.AUTO if scroll else None, expand=True,
         )
+
+    def start_order_watch(self):
+        """Ҳолати фармоишҳоро пайгирӣ мекунад: дар «Фармоишҳои ман» ҳар 8 сония, дар дигар ҷо ҳар 45 сония
+        (танҳо агар фармоиши фаъол бошад). Вақте ки админ қадамро иваз мекунад, мизоҷ хабар мегирад."""
+        def active():
+            return any(o.get("status") not in ("Расонида шуд", "Бекор шуд", "Баргардонида шуд")
+                       for o in self.store.orders)
+
+        def check():
+            if not self.cloud.enabled or not self.store.orders:
+                return
+            changed = self.cloud.fetch_statuses()
+            for num, st in (self.cloud.last_changes or [])[:3]:
+                self.toast(f"Фармоиш · № {num} · {st}")
+            if changed and self.page.route == "/orders":
+                self.refresh()
+
+        async def loop():
+            waited = 0
+            while True:
+                await asyncio.sleep(4)
+                waited += 4
+                on_orders = self.page.route == "/orders"
+                if (on_orders and waited >= 8) or (waited >= 45 and active()):
+                    waited = 0
+                    self.bg(check)
+
+        self.run_async(loop)
 
     def run_async(self, fn, *args):
         """Корутинаро иҷро мекунад: дар веб (Pyodide) — asyncio.ensure_future, дигар ҷо — page.run_task."""
@@ -1759,7 +1791,7 @@ class ShumanApp:
     # ----------------------------------------------------------------- orders
     def orders_view(self):
         st = self.store
-        if time.time() - self._status_checked > 30 and self.cloud.enabled:
+        if time.time() - self._status_checked > 6 and self.cloud.enabled:
             self._status_checked = time.time()
 
             def check():
@@ -1773,11 +1805,47 @@ class ShumanApp:
             return self.sub_view("/orders", "Фармоишҳои ман", body)
 
         steps = CUSTOMER_STEPS
+        step_codes = [("new",), ("confirmed", "processing", "packed"), ("shipped",), ("delivered",)]
+
+        def step_time(o, j):
+            got = o.get("steps") or {}
+            return next((got[c] for c in step_codes[j] if got.get(c)), "")
 
         def details(o):
+            status = o.get("status") or steps[0]
+            stopped = status in ("Бекор шуд", "Баргардонида шуд")
+            cur = step_index(status)
+            line = []
+            for j, name in enumerate(steps):
+                done = j <= cur and not stopped
+                line.append(ft.Row([
+                    ft.Container(ft.Icon(IC.CHECK_ROUNDED, size=12, color=C.ON_PRIMARY) if done else None,
+                                 width=20, height=20, border_radius=10, alignment=ft.alignment.center,
+                                 bgcolor=C.PRIMARY if done else None,
+                                 border=None if done else ft.border.all(1, C.BORDER)),
+                    ft.Text(name, size=13, color=C.TEXT if done else C.MUTED, expand=True,
+                            weight=ft.FontWeight.W_600 if j == cur and not stopped else None),
+                    ft.Text(step_time(o, j), size=12, color=C.SUB, data="no-i18n"),
+                ], spacing=10))
+            if stopped:
+                line.append(ft.Text(status, size=13, color=C.DANGER, weight=ft.FontWeight.W_700))
+
+            def copy_id(e):
+                try:
+                    self.page.set_clipboard(o["number"])
+                    self.toast("Рақами фармоиш нусха шуд")
+                except Exception:  # noqa: BLE001
+                    pass
+
             dlg = ft.AlertDialog(
-                title=ft.Text(f"№ {o['number']}", weight=ft.FontWeight.W_800, color=C.TEXT),
-                content=ft.Container(ft.Text(order_text(o), size=13, selectable=True, color=C.TEXT), width=360),
+                title=ft.Row([ft.Text(f"№ {o['number']}", weight=ft.FontWeight.W_800, color=C.TEXT, expand=True,
+                                      selectable=True, data="no-i18n"),
+                              ft.IconButton(IC.CONTENT_COPY_ROUNDED, icon_color=C.PRIMARY, icon_size=18,
+                                            tooltip="Нусха", on_click=copy_id)]),
+                content=ft.Container(ft.Column([
+                    ft.Column(line, spacing=10), hairline_div(),
+                    ft.Text(order_text(o), size=13, selectable=True, color=C.TEXT),
+                ], spacing=14, tight=True), width=360),
                 actions=([ft.TextButton("WhatsApp", on_click=lambda e: self.open_url(
                     f"https://wa.me/{config.WHATSAPP}?text={urllib.parse.quote(order_text(o))}"))]
                     if filled(config.WHATSAPP) else []) + [ft.TextButton("Пӯшидан", on_click=lambda e: self.page.close(dlg))],
@@ -1809,7 +1877,14 @@ class ShumanApp:
                             size=13, weight=ft.FontWeight.W_700, color=C.DANGER if cancelled else C.PRIMARY),
                 ], spacing=3, expand=True)], spacing=12),
                 progress,
-                ft.Row([ft.Text(s, size=10, color=C.SUB, expand=1, text_align=ft.TextAlign.CENTER) for s in steps]),
+                ft.Row([ft.Column([
+                    ft.Text(s, size=10, color=C.PRIMARY if (j == idx and not cancelled) else C.SUB,
+                            text_align=ft.TextAlign.CENTER, max_lines=1,
+                            weight=ft.FontWeight.W_600 if j == idx else None),
+                    ft.Text(step_time(o, j), size=9, color=C.MUTED, text_align=ft.TextAlign.CENTER, max_lines=1,
+                            data="no-i18n", visible=bool(step_time(o, j))),
+                ], spacing=1, expand=1, horizontal_alignment=ft.CrossAxisAlignment.CENTER)
+                    for j, s in enumerate(steps)]),
             ], spacing=10), padding=14, on_click=lambda e, o=o: details(o), ink=True), i))
         return self.sub_view("/orders", "Фармоишҳои ман", self.wrap(*rows, spacing=12, top=4))
 
@@ -2145,3 +2220,4 @@ async def main(page: ft.Page):
         asyncio.ensure_future(later())
     else:
         app.bg(app.initial_sync)
+    app.start_order_watch()
