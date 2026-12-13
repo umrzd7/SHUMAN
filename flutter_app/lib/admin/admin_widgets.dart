@@ -213,7 +213,11 @@ String slugify(String name) {
 }
 
 /// Обуна ба тағйироти ҷадвал (Realtime); ҳангоми dispose бояд cancel карда шавад.
-RealtimeChannel adminLive(String name, String table, VoidCallback onChange) {
+/// false — бе пайвасти зинда (дар санҷишҳои экран).
+bool adminRealtimeEnabled = true;
+
+RealtimeChannel? adminLive(String name, String table, VoidCallback onChange) {
+  if (!adminRealtimeEnabled) return null;
   return Supabase.instance.client
       .channel('admin-$name-${DateTime.now().microsecondsSinceEpoch}')
       .onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: table, callback: (_) => onChange())

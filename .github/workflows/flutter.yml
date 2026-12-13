@@ -114,6 +114,30 @@ jobs:
           name: SHUMAN-3-windows
           path: flutter_app/out/SHUMAN-windows.zip
 
+  screens:
+    # аксҳои ҳамаи экранҳо бо маълумоти намуна — барои санҷиши тарҳ (ба релиз таъсир намерасонад)
+    name: Аксҳои экранҳо
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: python3 ../tools/export_flutter_data.py
+      - run: flutter pub get
+      - name: Аксҳо
+        run: flutter test --update-goldens test_screens/ || true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: screens
+          path: flutter_app/test_screens/goldens/*.png
+          if-no-files-found: warn
+
   release:
     name: Release (барои скачать)
     needs: [android, windows]

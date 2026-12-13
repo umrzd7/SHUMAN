@@ -183,6 +183,7 @@ class _AdminThreadState extends State<AdminThread> {
   void initState() {
     super.initState();
     _pull();
+    if (!adminRealtimeEnabled) return;
     _live = _db
         .channel('admin-thread-$_id-${DateTime.now().microsecondsSinceEpoch}')
         .onPostgresChanges(

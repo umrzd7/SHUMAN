@@ -195,7 +195,23 @@ class _LoginScreenState extends State<LoginScreen> {
         else ...[
           // Google: дар телефон (бозгашт тавассути tj.shuman.app://). Дар Windows — танҳо почта.
           if ((_mode == 'login' || _mode == 'signup') && _googleSupported) ...[
-            GhostButton('Идома бо Google', _busy ? null : _google, icon: Icons.g_mobiledata_rounded),
+            Pressable(
+              onTap: _busy ? null : _google,
+              child: Container(
+                height: 52,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF7F3EC),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: C.border),
+                ),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Image.asset('assets/images/google.png', width: 20, height: 20),
+                  const SizedBox(width: 12),
+                  T('Идома бо Google',
+                      style: const TextStyle(color: Color(0xFF1F1F1F), fontSize: 15, fontWeight: FontWeight.w600)),
+                ]),
+              ),
+            ),
             const SizedBox(height: 14),
             Row(children: [
               const Expanded(child: Divider(color: C.border)),

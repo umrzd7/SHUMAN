@@ -17,6 +17,7 @@ import 'screens/info.dart';
 import 'screens/orders.dart';
 import 'screens/product.dart';
 import 'screens/shell.dart';
+import 'screens/splash.dart';
 import 'secure_storage.dart';
 import 'store.dart';
 import 'theme.dart';
@@ -82,7 +83,7 @@ class ShumanApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: appTheme(),
       themeMode: ThemeMode.dark,
-      home: const Shell(),
+      home: const SplashGate(child: Shell()),
       onGenerateRoute: (s) {
         Widget? page;
         switch (s.name) {
