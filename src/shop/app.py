@@ -49,6 +49,32 @@ def filled(value):
     return bool(str(value or "").strip())
 
 
+# Саҳифаҳои ҳуқуқӣ — фавран (бе интернет ҳам); нусхаи нав аз сервер дар замина меояд.
+DEFAULT_PAGES = {
+    "privacy": {"title": "Сиёсати махфият",
+                "body": "Мо маълумоти шахсии шуморо (ном, телефон, суроға, почта) танҳо барои иҷрои фармоиш ва тамос "
+                        "бо шумо истифода мебарем ва ба шахсони сеюм намедиҳем, ба ғайр аз хадамоти расонидан. "
+                        "Барои нест кардани ҳисоб ва маълумот аз бахши «Профил» дархост фиристед.",
+                "title_ru": "Политика конфиденциальности",
+                "body_ru": "Мы используем ваши персональные данные (имя, телефон, адрес, e-mail) только для выполнения "
+                           "заказа и связи с вами и не передаём их третьим лицам, кроме службы доставки. Чтобы удалить "
+                           "аккаунт и данные, отправьте запрос в разделе «Профиль».",
+                "title_en": "Privacy policy",
+                "body_en": "We use your personal data (name, phone, address, email) only to fulfil your order and contact "
+                           "you, and never share it with third parties except the delivery service. To delete your "
+                           "account and data, send a request from the Profile section."},
+    "terms": {"title": "Шартҳои истифода",
+              "body": "Нархҳо бо сомонӣ (TJS) нишон дода шудаанд. Фармоиш пас аз тасдиқи менеҷер иҷро мешавад. "
+                      "Пардохт — нақд ҳангоми гирифтан.",
+              "title_ru": "Условия использования",
+              "body_ru": "Цены указаны в сомони (TJS). Заказ выполняется после подтверждения менеджером. Оплата "
+                         "наличными при получении.",
+              "title_en": "Terms of use",
+              "body_en": "Prices are in somoni (TJS). Orders are processed after confirmation by our manager. "
+                         "Payment is in cash on delivery."},
+}
+
+
 class ShumanApp:
     def __init__(self, page: ft.Page, kv=None):
         self.page = page
@@ -167,7 +193,7 @@ class ShumanApp:
             for num, st in (self.cloud.last_changes or [])[:3]:
                 self.toast(f"Фармоиш · № {num} · {st}")
             if changed and self.page.route == "/orders":
-                self.refresh()
+                self.quiet_refresh()
 
         async def loop():
             waited = 0
@@ -280,7 +306,15 @@ class ShumanApp:
             self.store.prune()
             self.dirty = True
             if self._can_auto_refresh():
-                self.refresh()
+                self.quiet_refresh()
+
+    def quiet_refresh(self):
+        """Экранро бо маълумоти нав нав мекунад, бе такрори аниматсияи пайдошавӣ."""
+        self._quiet = True
+        try:
+            self.refresh()
+        finally:
+            self._quiet = False
 
     def initial_sync(self):
         self.sync_public()
@@ -340,11 +374,16 @@ class ShumanApp:
     # -------------------------------------------------------------- animation
     def enter(self, ctrl, i=0, kind="slide"):
         """Аниматсияи пайдошавӣ: ҳангоми кушодани экран нарм пайдо мешавад."""
+        if getattr(self, "_quiet", False):  # навсозии заминавӣ — бе аниматсия (экран «намеларзад»)
+            return ctrl
         # оромона: 260 мс + 35 мс барои ҳар унсур (то 6), бе ҷаҳиш
         d = 260 + 35 * min(i, 6)
         ctrl.opacity = 0
         ctrl.animate_opacity = ft.Animation(d, EASE)
-        if kind == "scale":
+        if kind == "fade":
+            ctrl.opacity = 0
+            ctrl.animate_opacity = ft.Animation(200, EASE)
+        elif kind == "scale":
             ctrl.scale = 0.98
             ctrl.animate_scale = ft.Animation(240, EASE)
         elif kind in ("left", "right"):  # қадамҳои устод: 18px ба паҳлу
@@ -366,7 +405,7 @@ class ShumanApp:
                 c.opacity = 1
                 if kind == "scale":
                     c.scale = 1
-                else:
+                elif kind != "fade":
                     c.offset = ft.Offset(0, 0)
 
         async def run():
@@ -490,13 +529,23 @@ class ShumanApp:
         self.back()
 
     # ------------------------------------------------------------------ shell
+    # Ҷадвалҳо (Асосӣ, Каталог, …) як бор сохта ва нигоҳ дошта мешаванд: гузариш танҳо visible-ро иваз
+    # мекунад (навсозии хурд ба ҷои фиристодани ~500 идора), scroll ҳам нигоҳ дошта мешавад.
+    @property
+    def dirty(self):
+        return getattr(self, "_dirty_flag", True)
+
+    @dirty.setter
+    def dirty(self, value):
+        self._dirty_flag = bool(value)
+        if value:
+            self._stale = set(getattr(self, "_tabs", {}))
+
     def ensure_shell(self):
         if self.shell is not None:
             return
-        self.body = ft.AnimatedSwitcher(
-            content=ft.Container(), transition=ft.AnimatedSwitcherTransition.FADE,
-            duration=280, reverse_duration=140, switch_in_curve=EASE, switch_out_curve=EASE,
-        )
+        self._tabs, self._stale = {}, set()
+        self.body = ft.Stack(expand=True)
         self.nav = self.build_nav()  # self._nav_w
         self.shell = ft.View(
             route="/", bgcolor=C.BG, padding=0,
@@ -511,18 +560,29 @@ class ShumanApp:
         """Ҷадвалро дар shell нишон медиҳад; агар чизе иваз нашуда бошад, аз нав намесозад (scroll нигоҳ дошта мешавад)."""
         self.ensure_shell()
         self.shell.route = path
-        if self.dirty or self.shell_tab != path:
+        switched = self.shell_tab != path
+        if path not in self._tabs or path in self._stale:
             builders = {"/": self.home, "/catalog": self.catalog, "/cart": self.cart,
                         "/favorites": self.favorites, "/profile": self.profile}
             self._building_tab = True
             try:
-                # AnimatedSwitcher кӯдакони кӯтоҳро дар марказ мегузорад — мундариҷаро ба боло мечаспонем
-                self.body.content = ft.Container(builders[path](), alignment=ft.alignment.top_center, expand=True,
-                                                 key=f"tab{path}")
+                tab = ft.Container(builders[path](), alignment=ft.alignment.top_center, left=0, right=0, top=0,
+                                   bottom=0, key=f"tab{path}")
             finally:
                 self._building_tab = False
-            self.shell_tab = path
-            self.dirty = False
+            old = self._tabs.get(path)
+            if old is not None and old in self.body.controls:
+                self.body.controls[self.body.controls.index(old)] = tab
+            else:
+                self.body.controls.append(tab)
+            self._tabs[path] = tab
+            self._stale.discard(path)
+        elif switched:
+            self.enter(self._tabs[path], kind="fade")  # ҷадвали тайёр — танҳо нарм пайдо мешавад
+        for p_, c_ in self._tabs.items():
+            c_.visible = p_ == path
+        self.shell_tab = path
+        self._dirty_flag = bool(self._stale)
         self.update_nav(path)
 
     def build_nav(self):
@@ -581,6 +641,8 @@ class ShumanApp:
                 continue
             cell, pill, ico, txt, ic, ic_on = ref
             on = route == active
+            if on and ico.name != ic_on:  # ҷадвали нав интихоб шуд — тасвир андаке «ҷаҳида» бармегардад
+                self._nav_bounce(pill)
             pill.bgcolor = C.ACCENT_SOFT if on else None
             ico.name = ic_on if on else ic
             ico.color = C.PRIMARY if on else C.MUTED
@@ -590,6 +652,34 @@ class ShumanApp:
         if self.cart_badge is not None:
             self.cart_badge.label_visible = n > 0
             self.cart_badge.text = str(n) if n < 100 else "99+"
+
+    def _nav_bounce(self, pill):
+        pill.animate_scale = ft.Animation(160, EASE)
+        pill.scale = 1.14
+
+        async def run():
+            await asyncio.sleep(0.16)
+            pill.scale = 1
+            try:
+                pill.update()
+            except Exception:  # noqa: BLE001
+                pass
+        self.run_async(run)
+
+    def counter(self, value, size=16):
+        """Рақам бо гузариши нарм (миқдор): ҳар бор, ки иваз мешавад, рақами нав аз поён меояд."""
+        sw = ft.AnimatedSwitcher(self._num(value, size), transition=ft.AnimatedSwitcherTransition.SCALE,
+                                 duration=180, reverse_duration=120, switch_in_curve=EASE, switch_out_curve=EASE)
+        sw.data = size
+        return sw
+
+    @staticmethod
+    def _num(value, size):
+        return ft.Text(str(value), size=size, weight=ft.FontWeight.W_800, color=C.TEXT, key=f"n{value}",
+                       text_align=ft.TextAlign.CENTER)
+
+    def set_counter(self, sw, value):
+        sw.content = self._num(value, sw.data or 16)
 
     def sub_view(self, route, heading, body, bottom=None, actions=None):
         controls = [body]
@@ -625,18 +715,18 @@ class ShumanApp:
             now = self.store.toggle_fav(p["id"])
             ico.name = IC.FAVORITE_ROUNDED if now else IC.FAVORITE_BORDER_ROUNDED
             ico.color = C.DANGER if now else C.TEXT
-            btn.scale = 1.25
+            btn.scale = 1.35
             self.dirty = True
             try:
-                self.page.update()
+                btn.update()
             except Exception:
                 pass
 
             async def settle():
-                await asyncio.sleep(0.15)
+                await asyncio.sleep(0.16)
                 btn.scale = 1
                 try:
-                    self.page.update()
+                    btn.update()
                 except Exception:
                     pass
 
@@ -672,9 +762,26 @@ class ShumanApp:
                       + ([ft.Text(f"+{len(p['colors']) - 4}", size=10, color=C.SUB)] if len(p["colors"]) > 4 else []),
                       spacing=4)
         cat = next((c["name"] for c in CATEGORIES if c["id"] == p["category"]), "")
+        def open_(e):
+            box.scale = 0.96  # «пахш»: карт андаке хурд мешавад, баъд саҳифа мекушояд
+            try:
+                box.update()
+            except Exception:  # noqa: BLE001
+                pass
+            self.go(f"/product/{p['id']}")
+
+            async def back():
+                await asyncio.sleep(0.35)
+                box.scale = 1
+                try:
+                    box.update()
+                except Exception:  # noqa: BLE001
+                    pass
+            self.run_async(back)
+
         box = ft.Container(
-            width=width, animate_scale=FAST,
-            on_click=lambda e: self.go(f"/product/{p['id']}"),
+            width=width, animate_scale=ft.Animation(140, EASE),
+            on_click=open_,
             content=ft.Column([
                 ft.Container(
                     ft.Row([tag or ft.Container(), self.fav_button(p, 34)],
@@ -683,7 +790,7 @@ class ShumanApp:
                     height=img_h, border_radius=12, bgcolor=C.SURFACE_2, padding=8,
                     alignment=ft.alignment.top_center,
                     image=ft.DecorationImage(src=image_for(p), fit=ft.ImageFit.COVER),
-                    on_click=lambda e: self.go(f"/product/{p['id']}"),
+                    on_click=open_,
                 ),
                 ft.Container(ft.Column([
                     ft.Text(cat, size=11, color=C.SUB, max_lines=1),
@@ -730,7 +837,8 @@ class ShumanApp:
         items = [
             self.enter(ft.Container(ft.Icon(ic, size=44, color=C.PRIMARY), bgcolor=C.PRIMARY_SOFT, width=108,
                                     height=108, border_radius=54, alignment=ft.alignment.center), kind="scale"),
-            ft.Text(heading, size=20, weight=ft.FontWeight.W_800, color=C.TEXT, text_align=ft.TextAlign.CENTER),
+            ft.Text(heading, size=26, weight=ft.FontWeight.W_600, color=C.TEXT, text_align=ft.TextAlign.CENTER,
+                    font_family=SERIF),
             ft.Text(sub, size=14, color=C.SUB, text_align=ft.TextAlign.CENTER),
         ]
         if action:
@@ -868,7 +976,7 @@ class ShumanApp:
         items += [
             ft.Text(s["title"], size=tsize + 4, weight=ft.FontWeight.W_600, color=C.TEXT, max_lines=2, overflow=ell,
                     font_family=SERIF, style=ft.TextStyle(letter_spacing=-0.4, height=1.05)),
-            ft.Text(s["sub"], size=12 if compact else 13, color=C.SUB, max_lines=2, overflow=ell),
+            ft.Text(s["sub"], size=12 if compact else 13, color=C.SUB, max_lines=3, overflow=ell),
             ft.Container(
                 ft.Row([ft.Text(s["cta"], color=C.ON_PRIMARY, size=13, weight=ft.FontWeight.W_700, max_lines=1),
                         ft.Icon(IC.ARROW_FORWARD_ROUNDED, color=C.ON_PRIMARY, size=16)], tight=True, spacing=6),
@@ -1191,7 +1299,7 @@ class ShumanApp:
         color_name = ft.Text(COLOR_INFO[sel["color"]][0], size=13, color=C.SUB)
         colors_row = ft.Row(spacing=12, wrap=True)
         sizes_row = ft.Row(spacing=8, wrap=True, run_spacing=8)
-        qty_text = ft.Text("1", size=16, weight=ft.FontWeight.W_800, color=C.TEXT)
+        qty_text = self.counter(1, 16)
         size_hint = ft.Text("Аввал андозаро интихоб кунед", size=12, color=C.DANGER, visible=False)
 
         def build_colors():
@@ -1212,9 +1320,11 @@ class ShumanApp:
                 ft.Text(s, size=14, weight=ft.FontWeight.W_700,
                         color=C.ON_PRIMARY if s == sel["size"] else (C.MUTED if sold_out(s) else C.TEXT),
                         style=ft.TextStyle(decoration=ft.TextDecoration.LINE_THROUGH) if sold_out(s) else None),
+                width=max(54, 16 + 11 * len(s)),  # тугмаи хурд (на дар тамоми паҳно)
+                scale=1.06 if s == sel["size"] else 1, animate_scale=SPRING,
                 bgcolor=C.PRIMARY if s == sel["size"] else C.SURFACE, height=46,
                 border=ft.border.all(1.2, C.PRIMARY if s == sel["size"] else C.BORDER), border_radius=12,
-                padding=ft.padding.symmetric(horizontal=18), alignment=ft.alignment.center, animate=FAST,
+                alignment=ft.alignment.center, animate=FAST,
                 on_click=None if sold_out(s) else (lambda e, s=s: pick_size(s)), ink=not sold_out(s),
                 tooltip="Тамом шуд" if sold_out(s) else None, opacity=0.45 if sold_out(s) else 1,
             ) for s in p["sizes"]]
@@ -1234,7 +1344,7 @@ class ShumanApp:
                 stock_hint.value, stock_hint.color = "Хатзада — тамом шуд", C.SUB
             stock_hint.visible = True
             sel["qty"] = max(1, min(sel["qty"], max(1, left(sel["color"], sel["size"])) if sel["size"] else sel["qty"]))
-            qty_text.value = str(sel["qty"])
+            self.set_counter(qty_text, sel["qty"])
 
         def upd():
             try:
@@ -1263,7 +1373,7 @@ class ShumanApp:
                            else f"Дар анбор ҳамагӣ {stock.get(sel['color'] + '|' + sel['size'], 0)} дона", C.DANGER)
                 return
             sel["qty"] = max(1, min(max(1, cap), sel["qty"] + dlt))
-            qty_text.value = str(sel["qty"])
+            self.set_counter(qty_text, sel["qty"])
             upd()
 
         def load_stock():
@@ -1359,7 +1469,8 @@ class ShumanApp:
             self.enter(ft.Column([
                 ft.Row([label(cat), badge(f"−{d}%", C.DANGER_FILL, C.TEXT) if d else ft.Container()],
                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
-                ft.Text(p["name"], size=26, weight=ft.FontWeight.W_900, color=C.TEXT),
+                ft.Text(p["name"], size=30, weight=ft.FontWeight.W_600, color=C.TEXT, font_family=SERIF,
+                        style=ft.TextStyle(height=1.1, letter_spacing=-0.3)),
                 self.price_row(p, 22),
             ], spacing=6), 0),
             self.enter(ft.Column([
@@ -1500,7 +1611,7 @@ class ShumanApp:
 
         def make_row(item):
             p = BY_ID[item["pid"]]
-            qty_t = ft.Text(str(item["qty"]), weight=ft.FontWeight.W_800, color=C.TEXT, size=15)
+            qty_t = self.counter(item["qty"], 15)
             line_t = ft.Text(money(p["price"] * item["qty"]), size=16, weight=ft.FontWeight.W_800, color=C.TEXT)
 
             def set_qty(dlt):
@@ -1514,7 +1625,7 @@ class ShumanApp:
                     remove()
                     return
                 st.set_qty(st.cart.index(item), q)
-                qty_t.value = str(item["qty"])
+                self.set_counter(qty_t, item["qty"])
                 line_t.value = money(p["price"] * item["qty"])
                 upd_summary()
                 upd()
@@ -1832,15 +1943,17 @@ class ShumanApp:
         cache = getattr(self, "_pages", None)
         if cache is None:
             cache = self._pages = {}
-        row = cache.get(slug)
-        if row is None and self.cloud.enabled:
-            try:
+        row = cache.get(slug) or DEFAULT_PAGES.get(slug)
+        if slug not in cache and self.cloud.enabled and not getattr(self, f"_page_req_{slug}", False):
+            setattr(self, f"_page_req_{slug}", True)
+
+            def load():  # матни нав аз сервер — дар замина, экран интизор намешавад
                 rows = remote.select("pages", "select=*&slug=eq." + urllib.parse.quote(slug))
-                row = rows[0] if rows else None
-            except Exception:  # noqa: BLE001
-                row = None
-            if row:
-                cache[slug] = row
+                if rows:
+                    cache[slug] = rows[0]
+                    if self.page.route == f"/page/{slug}":
+                        self.quiet_refresh()
+            self.bg(load)
         if not row:
             return self.not_found()
         lg = i18n.lang()
@@ -1848,8 +1961,8 @@ class ShumanApp:
         body_ = (row.get(f"body_{lg}") if lg != "tg" else "") or row.get("body", "")
         body = self.wrap(
             self.enter(card(ft.Column([
-                ft.Text(title_, size=22, weight=ft.FontWeight.W_900, color=C.TEXT),
-                ft.Text(body_, size=15, color=C.TEXT, selectable=True),
+                ft.Text(title_, size=28, weight=ft.FontWeight.W_600, color=C.TEXT, font_family=SERIF),
+                ft.Text(body_, size=15, color=C.TEXT, selectable=True, style=ft.TextStyle(height=1.5)),
             ], spacing=14), padding=20), 0),
             top=8,
         )
@@ -1957,7 +2070,7 @@ class ShumanApp:
 
             def check():
                 if self.cloud.fetch_statuses() and self.page.route == "/orders":
-                    self.refresh()
+                    self.quiet_refresh()
             self.bg(check)
         if not st.orders:
             body = self.wrap(self.empty(IC.RECEIPT_LONG_OUTLINED, "Ҳоло фармоиш нест",
@@ -2058,7 +2171,7 @@ class ShumanApp:
             def check_unread():
                 if self.chat.refresh_unread() and self.shell_tab == "/profile":
                     self.dirty = True
-                    self.refresh()
+                    self.quiet_refresh()
             self.bg(check_unread)
         prof = st.profile
         name_ = prof.get("name") or (self.cloud.session.get("name") if self.cloud.logged_in else "") or ""

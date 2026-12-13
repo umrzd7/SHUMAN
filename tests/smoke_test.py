@@ -298,6 +298,22 @@ class Storage(dict):
         self[k] = v
         return True
 
+    def remove(self, k):
+        self.pop(k, None)
+        return True
+
+    # ҳамон API-и асинхронии Flet (барномa танҳо инҳоро дар вақти кор истифода мебарад)
+    async def get_async(self, k):
+        return dict.get(self, k)
+
+    async def set_async(self, k, v):
+        self[k] = v
+        return True
+
+    async def remove_async(self, k):
+        self.pop(k, None)
+        return True
+
 
 class FakePage:
     def __init__(self, width):
@@ -332,6 +348,10 @@ class FakePage:
 
     def run_task(self, fn, *args):
         coro = fn(*args)
+        if "KV._spawn" in getattr(fn, "__qualname__", ""):  # навиштан ба дастгоҳ — иҷро мешавад
+            import asyncio
+            asyncio.run(coro)
+            return
         coro.close()  # аниматсияҳо дар санҷиш иҷро намешаванд
 
     def run_thread(self, fn, *args):

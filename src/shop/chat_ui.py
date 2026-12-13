@@ -218,7 +218,7 @@ class ChatScreens:
                 self._pull(lambda: None)
                 self.unread = 0
                 app.dirty = True
-                app.refresh()
+                app.quiet_refresh()
 
             app.bg(open_conv)
         return view
@@ -303,7 +303,7 @@ class ChatScreens:
         name = row.get("customer_name") or (row.get("customer_email") or "").split("@")[0] or "Мизоҷ"
         if self.conv_id != cid or not self.items:
             self.conv_id = cid
-            app.bg(lambda: self._pull(lambda: None) and app.refresh())
+            app.bg(lambda: self._pull(lambda: None) and app.quiet_refresh())
         resolved = row.get("status") == "resolved"
 
         def toggle(e):

@@ -12,3 +12,4 @@ storage/
 _keystore/
 *.jks
 *.keystore
+src/assets/fonts/Cormorant-SemiBold.ttf

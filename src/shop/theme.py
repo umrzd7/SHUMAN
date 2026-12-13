@@ -114,12 +114,12 @@ def app_theme():
         divider_color=C.BORDER,
         visual_density=ft.VisualDensity.COMFORTABLE,
         use_material3=True,
-        page_transitions=ft.PageTransitionsTheme(   # гузариш: fade + андаке боло
-            android=ft.PageTransitionTheme.FADE_UPWARDS,
+        page_transitions=ft.PageTransitionsTheme(   # гузариш: zoom-и нарми Material 3 (ҳамвор, бе ҷаҳиш)
+            android=ft.PageTransitionTheme.ZOOM,
             ios=ft.PageTransitionTheme.CUPERTINO,
-            windows=ft.PageTransitionTheme.FADE_UPWARDS,
-            macos=ft.PageTransitionTheme.FADE_UPWARDS,
-            linux=ft.PageTransitionTheme.FADE_UPWARDS,
+            windows=ft.PageTransitionTheme.ZOOM,
+            macos=ft.PageTransitionTheme.CUPERTINO,
+            linux=ft.PageTransitionTheme.ZOOM,
         ),
     )
 
