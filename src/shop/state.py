@@ -22,8 +22,11 @@ class Store:
         self.orders = self._load("orders", [])      # [{...}]
         self.profile = self._load("profile", {"name": "", "phone": "", "city": "Душанбе", "address": ""})
         self.promo = self._load("promo", "")
+        # Тахфифро танҳо сервер ҳисоб мекунад: {"code", "subtotal", "amount"} — барои ҳамон маблағи сабад
+        self.promo_check = self._load("promo_check", {})
         # тозакунии маълумоти кӯҳна / вайрон
-        self.cart = [i for i in self.cart if isinstance(i, dict) and i.get("pid") in BY_ID]
+        self.cart = [dict(i, qty=max(1, min(config.MAX_QTY, int(i.get("qty") or 1)))) for i in self.cart
+                     if isinstance(i, dict) and i.get("pid") in BY_ID]
         self.favorites = [p for p in self.favorites if p in BY_ID]
         if not isinstance(self.profile, dict):
             self.profile = {"name": "", "phone": "", "city": "Душанбе", "address": ""}
@@ -62,6 +65,16 @@ class Store:
         self._save("orders", self.orders)
         self._save("profile", self.profile)
         self._save("promo", self.promo)
+        self._save("promo_check", self.promo_check)
+
+    def clear_private(self):
+        """Ҳангоми баромадан: фармоишҳо, профил ва рамзи тахфиф аз дастгоҳ пок мешаванд
+        (пас аз ворид шудан аз сервер бармегарданд). Сабад ва дӯстдоштаҳо мемонанд."""
+        self.orders = []
+        self.profile = {"name": "", "phone": "", "city": config.CITIES[0] if config.CITIES else "Душанбе",
+                        "address": ""}
+        self.promo, self.promo_check = "", {}
+        self.save_all()
 
     # --- favorites -------------------------------------------------------
     def is_fav(self, pid):
@@ -76,21 +89,30 @@ class Store:
         return pid in self.favorites
 
     # --- cart ------------------------------------------------------------
+    def qty_in_cart(self, pid, color, size):
+        return next((i["qty"] for i in self.cart if i["pid"] == pid and i["color"] == color and i["size"] == size), 0)
+
     def add_to_cart(self, pid, color, size, qty=1):
+        """Илова мекунад (ҳадди аксар MAX_QTY дона барои як вариант). Миқдори иловашударо бармегардонад."""
+        qty = max(0, int(qty))
         for item in self.cart:
             if item["pid"] == pid and item["color"] == color and item["size"] == size:
-                item["qty"] = min(99, item["qty"] + qty)
+                added = max(0, min(config.MAX_QTY, item["qty"] + qty) - item["qty"])
+                item["qty"] += added
                 break
         else:
-            self.cart.append({"pid": pid, "color": color, "size": size, "qty": qty})
+            added = min(config.MAX_QTY, qty)
+            if added:
+                self.cart.append({"pid": pid, "color": color, "size": size, "qty": added})
         self._save("cart", self.cart)
+        return added
 
     def set_qty(self, index, qty):
         if 0 <= index < len(self.cart):
             if qty <= 0:
                 self.cart.pop(index)
             else:
-                self.cart[index]["qty"] = min(99, qty)
+                self.cart[index]["qty"] = min(config.MAX_QTY, qty)
             self._save("cart", self.cart)
 
     def remove(self, index):
@@ -98,9 +120,10 @@ class Store:
 
     def clear_cart(self):
         self.cart = []
-        self.promo = ""
+        self.promo, self.promo_check = "", {}
         self._save("cart", self.cart)
         self._save("promo", self.promo)
+        self._save("promo_check", self.promo_check)
 
     @property
     def cart_count(self):
@@ -110,26 +133,31 @@ class Store:
     def subtotal(self):
         return sum(BY_ID[i["pid"]]["price"] * i["qty"] for i in self.cart if i["pid"] in BY_ID)
 
-    def apply_promo(self, code):
-        code = (code or "").strip().upper()
-        if code in config.PROMO_CODES:
-            self.promo = code
-            self._save("promo", self.promo)
-            return True
-        return False
+    def set_promo(self, code, amount):
+        """Рамзе, ки сервер тасдиқ кард (amount — тахфиф барои маблағи ҳозираи сабад)."""
+        self.promo = (code or "").strip().upper()
+        self.promo_check = {"code": self.promo, "subtotal": self.subtotal, "amount": max(0, int(amount or 0))} \
+            if self.promo else {}
+        self._save("promo", self.promo)
+        self._save("promo_check", self.promo_check)
+
+    @property
+    def promo_stale(self):
+        """Сабад иваз шуд — тахфифро сервер бояд аз нав ҳисоб кунад."""
+        pc = self.promo_check or {}
+        return bool(self.promo) and (pc.get("code") != self.promo or pc.get("subtotal") != self.subtotal)
 
     @property
     def discount(self):
-        pct = config.PROMO_CODES.get(self.promo, 0)
-        return round(self.subtotal * pct / 100)
+        if not self.promo or self.promo_stale:
+            return 0
+        return min(self.subtotal, int((self.promo_check or {}).get("amount", 0)))
 
     def delivery_fee(self, city=None):
-        city = city or self.profile.get("city") or "Душанбе"
+        city = city or self.profile.get("city") or (config.CITIES[0] if config.CITIES else "")
         if not self.cart:
             return 0
-        if city == "Душанбе":
-            return 0 if self.subtotal - self.discount >= config.FREE_DELIVERY_FROM else config.DELIVERY_DUSHANBE
-        return config.DELIVERY_REGIONS
+        return config.delivery_for(city, self.subtotal - self.discount)
 
     def total(self, city=None):
         return max(0, self.subtotal - self.discount + self.delivery_fee(city))
@@ -174,7 +202,7 @@ class Store:
         return next((o for o in self.orders if o["number"] == number), None)
 
     def reset(self):
-        self.cart, self.favorites, self.orders, self.promo = [], [], [], ""
+        self.cart, self.favorites, self.orders, self.promo, self.promo_check = [], [], [], "", {}
         self.profile = {"name": "", "phone": "", "city": "Душанбе", "address": ""}
         self.save_all()
 

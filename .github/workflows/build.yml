@@ -25,30 +25,40 @@ jobs:
   test:
     name: Санҷиш
     runs-on: ubuntu-latest
+    outputs:
+      ver: ${{ steps.ver.outputs.ver }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - run: pip install flet==${{ env.FLET_VERSION }}
       - run: python tests/smoke_test.py
       - run: python tests/i18n_test.py
       - run: python tools/check_no_green.py
+      - id: ver
+        name: Версия аз pyproject.toml (манбаи ягона)
+        run: |
+          python - >> "$GITHUB_OUTPUT" <<'PY'
+          import tomllib
+          v = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]
+          print("ver=" + ".".join(v.split(".")[:2]))
+          PY
 
   apk:
     name: Android APK
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.gradle/caches
@@ -61,20 +71,40 @@ jobs:
         run: |
           git clone --depth 1 --branch ${{ env.FLET_VERSION }} https://github.com/flet-dev/flet-build-template.git "$RUNNER_TEMP/tmpl"
           python tools/patch_template.py "$RUNNER_TEMP/tmpl/{{cookiecutter.out_dir}}/lib/main.dart"
+      - name: Калиди доимии имзо (аз Secrets)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "SIGN=1" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 нест — APK бо калиди муваққатӣ имзо мешавад ва болои версияи пешина насб намешавад."
+          fi
       - name: flet build apk
         # Такрор ҳангоми хатои шабака (масалан 429 аз Gradle)
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
+          SIGN_ARGS=()
+          if [ "$SIGN" = "1" ]; then
+            SIGN_ARGS=(--android-signing-key-store "$RUNNER_TEMP/upload.jks"
+                       --android-signing-key-store-password "$KS_PASS" --android-signing-key-password "$KS_PASS"
+                       --android-signing-key-alias "${KS_ALIAS:-shuman}")
+          fi
           for i in 1 2 3; do
-            flet build apk --template "$RUNNER_TEMP/tmpl" --build-version 2.6.${{ github.run_number }} --build-number ${{ github.run_number }} -v && break
+            flet build apk --template "$RUNNER_TEMP/tmpl" "${SIGN_ARGS[@]}" --build-version ${{ needs.test.outputs.ver }}.${{ github.run_number }} --build-number ${{ github.run_number }} -v && break
             echo "Кӯшиши $i нашуд, интизорӣ..."; sleep 90
           done
           ls build/apk/*.apk
       - name: Ном гузоштан
         run: |
+          rm -f "$RUNNER_TEMP/upload.jks"
           mkdir -p out
           cp "$(ls build/apk/*.apk | head -n1)" out/SHUMAN.apk
           ls -la out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: SHUMAN-android-apk
           path: out/SHUMAN.apk
@@ -84,18 +114,23 @@ jobs:
     needs: test
     runs-on: windows-2022  # Flutter 3.29 ба Visual Studio 2022 ниёз дорад
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - run: pip install flet==${{ env.FLET_VERSION }}
       - name: Ҳарфҳо (Cormorant Garamond)
         run: pip install fonttools && python tools/fetch_fonts.py
+      - name: Экрани оғоз бе ранги сафед (шаблони Flutter)
+        shell: bash
+        run: |
+          git clone --depth 1 --branch ${{ env.FLET_VERSION }} https://github.com/flet-dev/flet-build-template.git "$RUNNER_TEMP/tmpl"
+          python tools/patch_template.py "$RUNNER_TEMP/tmpl/{{cookiecutter.out_dir}}/lib/main.dart"
       - name: flet build windows
         shell: bash
         run: |
           for i in 1 2 3; do
-            flet build windows --build-version 2.6.${{ github.run_number }} --build-number ${{ github.run_number }} -v && break
+            flet build windows --template "$RUNNER_TEMP/tmpl" --build-version ${{ needs.test.outputs.ver }}.${{ github.run_number }} --build-number ${{ github.run_number }} -v && break
             echo "retry $i"; sleep 90
           done
           ls build/windows
@@ -105,7 +140,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path out | Out-Null
           Compress-Archive -Path build/windows/* -DestinationPath out/SHUMAN-windows.zip
           Get-ChildItem out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: SHUMAN-windows
           path: out/SHUMAN-windows.zip
@@ -118,8 +153,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - run: pip install flet==${{ env.FLET_VERSION }}
@@ -129,30 +164,30 @@ jobs:
         run: flet build web --base-url ${{ github.event.repository.name }} --route-url-strategy hash -v
       - name: Саҳифаҳои воридшавӣ ва махфият
         run: cp web/*.html build/web/
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
         with:
           enablement: true
         continue-on-error: true
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: build/web
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
   release:
     name: Release (барои скачать)
-    needs: [apk, windows]
+    needs: [test, apk, windows]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
       - run: ls -la dist
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
-          tag_name: v2.6.${{ github.run_number }}
-          name: SHUMAN v2.6.${{ github.run_number }}
+          tag_name: v${{ needs.test.outputs.ver }}.${{ github.run_number }}
+          name: SHUMAN v${{ needs.test.outputs.ver }}.${{ github.run_number }}
           make_latest: true
           body: |
             **SHUMAN — мағозаи либоси мардона**

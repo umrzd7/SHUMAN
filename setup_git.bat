@@ -11,10 +11,18 @@ where git >nul 2>nul || ( echo Git not found. Install from https://git-scm.com &
 
 if not exist ".git" git init -b main
 git add -A
-git commit -m "SHUMAN 2.6: dark start screen on Android (no white flash), faster startup"
+git commit -m "SHUMAN: update"
 
 git remote get-url origin >nul 2>nul || git remote add origin %REMOTE%
 git branch -M main
+echo [SHUMAN] Getting latest changes from GitHub ...
+git pull --rebase origin main
+if errorlevel 1 (
+  echo.
+  echo Pull failed ^(conflict^). Fix it or ask for help, then run this file again.
+  pause
+  exit /b 1
+)
 echo [SHUMAN] Pushing to %REMOTE% ...
 git push -u origin main
 if errorlevel 1 (

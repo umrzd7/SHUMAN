@@ -3,7 +3,8 @@
 Flet 0.28 то оғози Python экрани холӣ бо мавзӯи равшан (сафед) нишон медиҳад. Ин скрипт:
   1) ҳамаи MaterialApp-ҳои шаблонро бо мавзӯи торики SHUMAN (#110F0D) месозад;
   2) болои барнома экрани оғози SHUMAN-ро мегузорад (эспрессо, ҳалқаҳо, номи SHUMAN., хати биринҷӣ),
-     ки то омода шудани Python мемонад ва баъд нарм нопадид мешавад.
+     ки то он даме мемонад, ки Python экрани худро нишон диҳад (файли-нишона shuman_ui_ready
+     дар FLET_APP_STORAGE_TEMP), баъд нарм нопадид мешавад. Ҳимоя: ҳадди аксар 25 сония.
 
 Истифода: python tools/patch_template.py "<template>/{{cookiecutter.out_dir}}/lib/main.dart"
 Агар шаблон дигар шуда бошад ва нишонаҳо ёфт нашаванд, файл бетағйир мемонад (сохтан вайрон намешавад).
@@ -26,6 +27,13 @@ final ThemeData _shumanTheme = ThemeData(
 );
 final ValueNotifier<bool> _shumanPrepared = ValueNotifier<bool>(false);
 
+// Python пас аз нишон додани экрани оғози худ ин файлро месозад (src/shop/app.py → _mark_ui_ready)
+File? _shumanMarker() {
+  final tmp = environmentVariables["FLET_APP_STORAGE_TEMP"];
+  if (tmp == null || tmp.isEmpty) return null;
+  return File(path.join(tmp, "shuman_ui_ready"));
+}
+
 class _ShumanSplash extends StatefulWidget {
   final Widget child;
   const _ShumanSplash({required this.child});
@@ -37,26 +45,39 @@ class _ShumanSplash extends StatefulWidget {
 class _ShumanSplashState extends State<_ShumanSplash> {
   bool _hide = false;
   bool _gone = false;
+  Timer? _poll;
 
   @override
   void initState() {
     super.initState();
     _shumanPrepared.addListener(_onPrepared);
     if (_shumanPrepared.value) _onPrepared();
-    Future.delayed(const Duration(seconds: 12), _fade); // ҳимоя: ҳеҷ гоҳ абадӣ намемонад
+    Future.delayed(const Duration(seconds: 25), _fade); // ҳимоя: ҳеҷ гоҳ абадӣ намемонад
   }
 
   void _onPrepared() {
-    // Python баъди prepareApp оғоз мешавад; экрани оғози худи барнома ҳам торик аст
-    Future.delayed(const Duration(milliseconds: 2200), _fade);
+    // Python экрани худро нишон дод → файли-нишона менависад; то он вақт ин экран мемонад (бе сафедӣ)
+    final marker = _shumanMarker();
+    if (marker == null) {
+      Future.delayed(const Duration(milliseconds: 2200), _fade);
+      return;
+    }
+    _poll ??= Timer.periodic(const Duration(milliseconds: 120), (t) {
+      if (marker.existsSync()) {
+        t.cancel();
+        _fade();
+      }
+    });
   }
 
   void _fade() {
+    _poll?.cancel();
     if (mounted && !_hide) setState(() => _hide = true);
   }
 
   @override
   void dispose() {
+    _poll?.cancel();
     _shumanPrepared.removeListener(_onPrepared);
     super.dispose();
   }
@@ -166,7 +187,7 @@ EDITS = [
     ("      }));\n}\n\nFuture prepareApp() async {", "      })));\n}\n\nFuture prepareApp() async {"),
     # 2) prepareApp тамом шуд → ҳисоби вақт сар мешавад
     ('  return "";\n}\n\nFuture<String?> runPythonApp',
-     '  _shumanPrepared.value = true;\n  return "";\n}\n\nFuture<String?> runPythonApp'),
+     '  try { _shumanMarker()?.deleteSync(); } catch (_) {}\n  _shumanPrepared.value = true;\n  return "";\n}\n\nFuture<String?> runPythonApp'),
 ]
 
 

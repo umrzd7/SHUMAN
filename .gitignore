@@ -7,3 +7,8 @@ dist/
 .idea/
 *.log
 storage/
+
+# ключ подписи APK — никогда в git
+_keystore/
+*.jks
+*.keystore

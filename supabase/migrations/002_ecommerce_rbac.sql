@@ -10,8 +10,9 @@
 create table if not exists public.app_config (key text primary key, value text not null);
 alter table public.app_config enable row level security;
 revoke all on public.app_config from anon, authenticated;
-insert into public.app_config (key, value) values ('owner_email', 'workertjk@gmail.com')
-on conflict (key) do update set value = excluded.value;
+-- ⚠️ Дар лоиҳаи нав OWNER_EMAIL@example.com-ро ба почтаи соҳиби мағоза иваз кунед (дар репозиторий нагузоред).
+insert into public.app_config (key, value) values ('owner_email', 'OWNER_EMAIL@example.com')
+on conflict (key) do nothing;
 
 -- ---------------------------------------------------------------------
 -- 1. Audit log

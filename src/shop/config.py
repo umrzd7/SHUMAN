@@ -1,6 +1,6 @@
 """Танзимоти мағоза.
 
-Маълумоти тамос, нархи расонидан, рамзҳои тахфиф ва матни баннерро
+Маълумоти тамос ва матни баннерро (расонидан ва рамзҳои тахфиф — бахшҳои алоҳидаи админ)
 акнун аз ПАНЕЛИ АДМИН иваз мекунед (Профил → Панели админ).
 Қиматҳои ин файл танҳо пешфарз ҳастанд — то вақте ки сервер пайваст нашудааст.
 """
@@ -19,6 +19,7 @@ SAADI_URL = ""             # масалан "https://cloud.shuman.tj" (бояд 
 SAADI_PROJECT_ID = ""      # ID-и лоиҳа дар SAADI CLOUD
 SAADI_BUCKET = "shuman-products"   # bucket-и public
 
+APP_VERSION = "2.7.0"  # ҳамон версия дар pyproject.toml
 BRAND = "SHUMAN"
 TAGLINE = "Либоси мардона"
 CURRENCY = "смн"
@@ -39,22 +40,55 @@ HERO_SUBTITLE = "Либоси мардона барои ҳар рӯз — аз �
 ABOUT_TEXT = ("SHUMAN — бренди тоҷикии либоси мардона. Мо либоси содда, боэътимод ва "
               "бо сифати баланд месозем, ки ҳар рӯз пӯшидан мумкин аст.")
 
-# Расонидан
-FREE_DELIVERY_FROM = 500      # аз ин маблағ расонидан ройгон (Душанбе)
-DELIVERY_DUSHANBE = 20
-DELIVERY_REGIONS = 45
-
-CITIES = [
-    "Душанбе", "Хуҷанд", "Бохтар", "Кӯлоб", "Ҳисор", "Турсунзода",
-    "Ваҳдат", "Истаравшан", "Панҷакент", "Хоруғ", "Дигар",
+# Расонидан — манбаи ягона: ҷадвали delivery_zones дар сервер (Панели админ → Расонидан).
+# Ин рӯйхат танҳо то пайваст шудан ба сервер истифода мешавад; нархи ниҳоиро ҳамеша сервер ҳисоб мекунад.
+DELIVERY_ZONES = [
+    {"name": "Душанбе", "fee": 20, "free_from": 500},
+    *({"name": c, "fee": 45, "free_from": 0} for c in (
+        "Хуҷанд", "Бохтар", "Кӯлоб", "Ҳисор", "Турсунзода", "Ваҳдат", "Истаравшан", "Панҷакент", "Хоруғ", "Дигар")),
 ]
+CITIES = [z["name"] for z in DELIVERY_ZONES]
+
+# Ҳадди аксари як маҳсулот (ранг + андоза) дар як фармоиш — ҳамон қоидаи сервер
+MAX_QTY = 5
+
+
+def set_zones(rows):
+    """Минтақаҳои расониданро аз сервер мегузорад (танҳо фаъолҳо, бо тартиб)."""
+    global DELIVERY_ZONES, CITIES
+    zones = []
+    for r in rows or []:
+        try:
+            if r.get("active", True) and str(r.get("name", "")).strip():
+                zones.append({"name": str(r["name"]).strip(), "fee": max(0, int(r.get("fee") or 0)),
+                              "free_from": max(0, int(r.get("free_from") or 0))})
+        except (TypeError, ValueError, AttributeError):
+            continue
+    if zones:
+        DELIVERY_ZONES = zones
+        CITIES = [z["name"] for z in zones]
+
+
+def zone_for(city):
+    return next((z for z in DELIVERY_ZONES if z["name"] == city), None)
+
+
+def delivery_for(city, amount):
+    """Нархи расонидан барои шаҳр ва маблағ (пас аз тахфиф)."""
+    z = zone_for(city)
+    if z is None:
+        return 0
+    return 0 if z["free_from"] > 0 and amount >= z["free_from"] else z["fee"]
+
+
+def free_from(city=None):
+    z = zone_for(city or (CITIES[0] if CITIES else ""))
+    return z["free_from"] if z else 0
+
 
 PAYMENT_METHODS = [
     ("cash", "Пардохти нақд ҳангоми гирифтан"),
 ]
-
-# Рамзҳои тахфиф: рамз -> фоиз
-PROMO_CODES = {}
 
 # Майдонҳое, ки аз панели админ иваз мешаванд: (калид, номи тағйирёбанда, сарлавҳа, навъ)
 SETTINGS_FIELDS = [
@@ -70,31 +104,9 @@ SETTINGS_FIELDS = [
     ("hero_title", "HERO_TITLE", "Баннер: сарлавҳа", "text"),
     ("hero_subtitle", "HERO_SUBTITLE", "Баннер: матн", "text"),
     ("about_text", "ABOUT_TEXT", "Дар бораи мо", "text"),
-    ("free_delivery_from", "FREE_DELIVERY_FROM", "Расонидани ройгон аз (смн)", "int"),
-    ("delivery_dushanbe", "DELIVERY_DUSHANBE", "Расонидан дар Душанбе (смн)", "int"),
-    ("delivery_regions", "DELIVERY_REGIONS", "Расонидан ба вилоятҳо (смн)", "int"),
 ]
 
 DEFAULTS = {key: globals()[attr] for key, attr, _l, _t in SETTINGS_FIELDS}
-
-
-def promo_to_text(d):
-    return ", ".join(f"{k}={v}" for k, v in (d or {}).items())
-
-
-def text_to_promo(t):
-    out = {}
-    for part in (t or "").replace(";", ",").split(","):
-        if "=" in part:
-            k, v = part.split("=", 1)
-            k = k.strip().upper()
-            try:
-                pct = int(float(v.strip().rstrip("%")))
-            except ValueError:
-                continue
-            if k and 0 < pct <= 90:
-                out[k] = pct
-    return out
 
 
 def apply_settings(values):
@@ -107,9 +119,6 @@ def apply_settings(values):
         try:
             if kind == "int":
                 v = max(0, int(float(v)))
-            elif kind == "promo":
-                v = v if isinstance(v, dict) else text_to_promo(str(v))
-                v = {str(k).upper(): int(p) for k, p in v.items()}
             else:
                 v = str(v)
         except (TypeError, ValueError):

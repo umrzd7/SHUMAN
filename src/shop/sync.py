@@ -35,8 +35,30 @@ ORDER_ERRORS = {
     "invalid_items": "Сабад холӣ аст.",
     "promo_invalid": "Рамзи тахфиф эътибор надорад.",
     "promo_min_total": "Барои ин рамз маблағи фармоиш кам аст.",
-    "too_many_orders": "Аз ин рақам фармоиш зиёд аст. Каме дертар кӯшиш кунед ё ба мо занг занед.",
+    "too_many_orders": "Фармоиш зиёд шуд. Каме дертар кӯшиш кунед ё ба мо занг занед.",
+    "too_many_open_orders": "Шумо 3 фармоиши пардохтнашуда доред. Пас аз гирифтани онҳо фармоиши нав диҳед.",
+    "login_required": "Барои фармоиш аввал ворид шавед.",
+    "email_not_verified": "Аввал почтаи худро тасдиқ кунед (мактубро дар почта бинед).",
+    "token_conflict": "Фармоиш фиристода нашуд. Боз кӯшиш кунед.",
 }
+
+PROMO_ERRORS = {
+    "promo_invalid": "Ин рамз эътибор надорад ё мӯҳлаташ гузашт.",
+    "promo_min_total": "Барои ин рамз маблағи фармоиш бояд аз {} смн зиёд бошад.",
+}
+
+
+def promo_error_text(err):
+    msg = str(getattr(err, "message", err) or "")
+    if msg.startswith("promo_min_total"):
+        return PROMO_ERRORS["promo_min_total"].format(msg.split(":", 1)[-1].strip())
+    if msg.startswith("promo_invalid"):
+        return PROMO_ERRORS["promo_invalid"]
+    if getattr(err, "status", None) == 0:
+        return "Интернет нест. Пайвастро санҷед."
+    if getattr(err, "status", None) == 401:
+        return "Барои рамзи тахфиф аввал ворид шавед."
+    return "Рамзро санҷидан нашуд. Боз кӯшиш кунед."
 
 
 def status_label(code):
@@ -53,6 +75,10 @@ class OrderError(Exception):
 
 def order_error_text(err):
     msg = str(getattr(err, "message", err) or "")
+    if msg.startswith("out_of_stock:"):
+        return f"Дар анбор кофӣ нест: {msg.split(':', 1)[1].strip()}. Миқдорро кам кунед ё онро хориҷ кунед."
+    if msg.startswith("promo_min_total"):
+        return promo_error_text(err)
     for k, v in ORDER_ERRORS.items():
         if msg.startswith(k):
             return v
@@ -105,13 +131,16 @@ class Cloud:
         products = self._get("cache.products", None)
         if isinstance(products, list) and products:
             set_products(products)
+        zones = self._get("cache.zones", None)
+        if isinstance(zones, list) and zones:
+            config.set_zones(zones)
         cached = self._get("cache.banners", None)
         if isinstance(cached, list):
             self.banners = [b for b in cached if isinstance(b, dict) and banners_mod.is_live(b)]
             banners_mod.register_translations(self.banners)
 
     def _snapshot(self):
-        return json.dumps([config.current_settings(), [to_row(p) for p in BY_ID.values()],
+        return json.dumps([config.current_settings(), config.DELIVERY_ZONES, [to_row(p) for p in BY_ID.values()],
                            [(b.get("id"), b.get("title"), b.get("updated_at")) for b in (self.banners or [])]],
                           ensure_ascii=False, sort_keys=True)
 
@@ -132,6 +161,14 @@ class Cloud:
                 banners_mod.register_translations(brows)
                 self.banners = brows
                 self._set("cache.banners", brows)
+            except Exception:  # noqa: BLE001
+                pass
+            try:  # минтақаҳои расонидан — манбаи ягонаи нархи расонидан
+                zones = remote.select("delivery_zones", "select=name,fee,free_from,active&active=eq.true"
+                                                        "&order=sort.asc,name.asc") or []
+                if zones:
+                    config.set_zones(zones)
+                    self._set("cache.zones", zones)
             except Exception:  # noqa: BLE001
                 pass
             products = remote.select("products", "select=*&active=eq.true&order=sort.asc,name.asc")
@@ -232,6 +269,7 @@ class Cloud:
                 pass
         self.session = None
         self._set("session", None)
+        self.store.clear_private()
 
     def save_language(self, lang):
         if self.logged_in:
@@ -267,6 +305,7 @@ class Cloud:
             remote.sign_out(self.session.get("access_token"))
         self.session = None
         self._set("session", None)
+        self.store.clear_private()
 
     def token(self):
         if not self.logged_in:
@@ -332,12 +371,8 @@ class Cloud:
         Танҳо вақте True бармегардонад, ки сервер фармоишро сабт кард; дар хато OrderError мебарорад."""
         if not self.enabled:
             raise OrderError("Мағоза ба сервер пайваст нест.")
-        token = None
-        if self.logged_in:
-            try:
-                token = self.token()
-            except remote.ApiError:
-                token = None
+        if not self.logged_in:
+            raise OrderError(ORDER_ERRORS["login_required"])
         c = order["customer"]
         args = {
             "p_token": order["token"],
@@ -347,8 +382,9 @@ class Cloud:
             "p_promo": order.get("promo") or "",
         }
         try:
-            r = remote.rpc("create_order", args, token=token)
+            r = self._authed(remote.rpc, "create_order", args)
         except remote.ApiError as e:
+            self.log_error("create_order", e.message if e.status else "")
             raise OrderError(order_error_text(e)) from e
         if not isinstance(r, dict) or not r.get("number"):
             raise OrderError("Ҷавоби сервер нодуруст аст. Боз кӯшиш кунед.")
@@ -358,6 +394,13 @@ class Cloud:
                 order[k] = int(r[k])
         return True
 
+    def check_promo(self, code, subtotal):
+        """Тахфифро сервер ҳисоб мекунад. ApiError — агар рамз нодуруст бошад."""
+        code = (code or "").strip().upper()
+        if not code:
+            return 0
+        return int(self._authed(remote.rpc, "check_promo", {"p_code": code, "p_subtotal": int(subtotal)}) or 0)
+
     def push_pending(self):
         """Фармоишҳои кӯҳна (версияи пешин), ки фиристода нашуда буданд, такроран фиристода намешаванд:
         нарх ва анбор метавонад иваз шуда бошад. Онҳо дар рӯйхат бо ишора мемонанд."""
@@ -365,7 +408,7 @@ class Cloud:
 
     def fetch_statuses(self):
         """Ҳолати фармоишҳоро нав мекунад; корбари воридшуда фармоишҳояшро аз дигар дастгоҳҳо ҳам мегирад."""
-        if not self.enabled:
+        if not self.enabled or not self.logged_in:
             return False
         changed = False
         before = {o["number"]: o.get("status") for o in self.store.orders}
@@ -396,7 +439,7 @@ class Cloud:
         tokens = [o["token"] for o in self.store.orders if o.get("synced") and o.get("token")]
         if tokens:
             try:
-                rows = remote.rpc("orders_by_tokens", {"p_tokens": tokens[:100]}) or []
+                rows = self._authed(remote.rpc, "orders_by_tokens", {"p_tokens": tokens[:100]}) or []
                 st = {r["number"]: status_label(r["status"]) for r in rows if isinstance(r, dict)}
                 for o in self.store.orders:
                     if o["number"] in st and st[o["number"]] != o.get("status"):
@@ -407,9 +450,7 @@ class Cloud:
         # вақти ҳар қадам (Қабул → Тасдиқ → Дар роҳ → Расонида) ва ҳолати охирин
         try:
             toks = [o["token"] for o in self.store.orders if o.get("token")][:100]
-            fn = (lambda: self._authed(remote.rpc, "order_timeline", {"p_tokens": toks})) if self.logged_in \
-                else (lambda: remote.rpc("order_timeline", {"p_tokens": toks}))
-            rows = fn() if (toks or self.logged_in) else []
+            rows = self._authed(remote.rpc, "order_timeline", {"p_tokens": toks})
             by_num = {}
             for r in rows or []:
                 if isinstance(r, dict) and r.get("number"):
@@ -446,8 +487,8 @@ class Cloud:
                 pass
         return self.is_admin
 
-    def admin_orders(self, status=None):
-        q = "select=*&order=created_at.desc&limit=200"
+    def admin_orders(self, status=None, limit=100, offset=0):
+        q = f"select=*&order=created_at.desc&limit={int(limit)}&offset={int(offset)}"
         if status:
             q += "&status=eq." + urllib.parse.quote(STATUS_CODES.get(status, status))
         rows = self._authed(remote.select, "orders", q) or []
@@ -580,10 +621,81 @@ class Cloud:
         self._authed(remote.delete, "banners", {"id": int(bid)})
 
     def track_banner(self, bid, kind="click"):
+        if not self.logged_in:  # танҳо корбарони воридшуда, як бор дар рӯз (сервер месанҷад)
+            return
         try:
-            remote.rpc("banner_track", {"p_id": int(bid), "p_kind": kind})
+            self._authed(remote.rpc, "banner_track", {"p_id": int(bid), "p_kind": kind})
         except Exception:  # noqa: BLE001
             pass
+
+    # --- рамзҳои тахфиф (админ) -------------------------------------------
+    def admin_promos(self):
+        return self._authed(remote.select, "discount_codes", "select=*&order=created_at.desc&limit=200") or []
+
+    def save_promo(self, row, is_new):
+        row = dict(row, code=str(row["code"]).strip().upper())
+        if is_new:
+            self._authed(remote.insert, "discount_codes", row)
+        else:
+            code = row.pop("code")
+            self._authed(remote.update, "discount_codes", {"code": code}, row)
+
+    def delete_promo(self, code):
+        self._authed(remote.delete, "discount_codes", {"code": code})
+
+    # --- минтақаҳои расонидан (админ) --------------------------------------
+    def admin_zones(self):
+        return self._authed(remote.select, "delivery_zones", "select=*&order=sort.asc,name.asc") or []
+
+    def save_zone(self, row):
+        row = {k: row[k] for k in ("name", "fee", "free_from", "active", "sort") if k in row}
+        if row.get("id"):
+            self._authed(remote.update, "delivery_zones", {"id": int(row["id"])}, row)
+        else:
+            self._authed(remote.insert, "delivery_zones", row)
+
+    def update_zone(self, zid, values):
+        self._authed(remote.update, "delivery_zones", {"id": int(zid)}, values)
+
+    def delete_zone(self, zid):
+        self._authed(remote.delete, "delivery_zones", {"id": int(zid)})
+
+    # --- анбор (ҳамаи маҳсулот) --------------------------------------------
+    def all_variants(self):
+        rows = self._authed(remote.select, "product_variants",
+                            "select=product_id,color,size,stock&order=product_id.asc,color.asc,size.asc&limit=5000") or []
+        out = {}
+        for r in rows:
+            if isinstance(r, dict):
+                out.setdefault(r["product_id"], {})[f"{r['color']}|{r['size']}"] = int(r.get("stock") or 0)
+        return out
+
+    # --- хатогиҳои барнома ---------------------------------------------------
+    def log_error(self, place, message):
+        """Хатогиро ба сервер мефиристад (барои админ). Ҳеҷ гоҳ худаш хато намедиҳад."""
+        if not self.enabled or not message:
+            return
+        try:
+            import sys as _sys
+
+            args = {"p_place": str(place)[:120], "p_message": str(message)[:2000],
+                    "p_platform": "web" if remote.IS_WEB else _sys.platform[:20], "p_version": config.APP_VERSION}
+            if self.logged_in:
+                self._authed(remote.rpc, "log_client_error", args)
+            else:
+                remote.rpc("log_client_error", args)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def admin_errors(self, limit=100):
+        return self._authed(remote.select, "client_errors",
+                            f"select=*&order=created_at.desc&limit={int(limit)}") or []
+
+    def clear_errors(self):
+        def run(token=None):
+            return remote.http("DELETE", f"{remote._base()}/rest/v1/client_errors?id=gt.0",
+                               remote._headers(token, "return=minimal"))
+        self._authed(run)
 
     # --- админҳо ----------------------------------------------------------
     def list_staff(self):

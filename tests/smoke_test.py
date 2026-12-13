@@ -34,11 +34,16 @@ remote.http = _no_network
 class FakeServer:
     """Сервери хаёлии Supabase барои санҷиши панели админ."""
 
-    KEYS = {"settings": "key", "products": "id", "orders": "number", "profiles": "id", "banners": "id"}
+    KEYS = {"settings": "key", "products": "id", "orders": "number", "profiles": "id", "banners": "id",
+            "delivery_zones": "id", "discount_codes": "code", "client_errors": "id"}
     ADMIN = "admin@shuman.tj"
 
     def __init__(self):
-        self.tables = {"settings": [], "products": [], "orders": [], "profiles": [], "banners": []}
+        self.tables = {"settings": [], "products": [], "orders": [], "profiles": [], "banners": [],
+                       "delivery_zones": [{"id": 1, "name": "Душанбе", "fee": 25, "free_from": 600, "active": True},
+                                          {"id": 2, "name": "Хуҷанд", "fee": 50, "free_from": 0, "active": True}],
+                       "discount_codes": [], "client_errors": []}
+        self.sold_out = set()
         self.conv, self.messages, self.variants, self.role_calls = {}, [], {}, []
         self.next_id = 1
         self.handoff = {}
@@ -137,8 +142,23 @@ class FakeServer:
             self.variants[body["p_product"]] = body["p_items"]
             return len(body["p_items"])
         if path.endswith("/rest/v1/product_variants"):
-            pid = query.split("product_id=eq.", 1)[1].split("&")[0] if "product_id=eq." in query else ""
+            if "product_id=eq." not in query:  # анбори ҳамаи маҳсулот (админ)
+                assert email == self.ADMIN, "all variants without admin"
+                return [dict(i, product_id=k) for k, v in self.variants.items() for i in v]
+            pid = query.split("product_id=eq.", 1)[1].split("&")[0]
             return [dict(i) for i in self.variants.get(pid, [])]
+        if "/rpc/check_promo" in path:
+            assert email, "promo without login"
+            code = next((c for c in self.tables["discount_codes"] if c["code"] == body["p_code"] and c.get("active", True)),
+                        None)
+            if not code:
+                raise remote.ApiError(400, "promo_invalid")
+            if body["p_subtotal"] < code.get("min_total", 0):
+                raise remote.ApiError(400, f"promo_min_total:{code['min_total']}")
+            return round(body["p_subtotal"] * code["value"] / 100) if code["kind"] == "percent" else code["value"]
+        if "/rpc/log_client_error" in path:
+            self.tables["client_errors"].append(dict(body, id=len(self.tables["client_errors"]) + 1))
+            return None
         if path.endswith("/rest/v1/messages"):
             assert email, "messages without login"
             if method == "POST":
@@ -152,13 +172,18 @@ class FakeServer:
         if "/rpc/take_auth_code" in path:
             return self.handoff.pop(body["p_sid"], None)
         if "/rpc/create_order" in path:
+            if not email:
+                raise remote.ApiError(400, "login_required")
             assert "price" not in json.dumps(body["p_items"]), "client must not send prices"
             assert body["p_customer"].get("payment") == "cash"
             old = next((o for o in self.tables["orders"] if o.get("client_token") == body["p_token"]), None)
             if old:
                 return {"number": old["number"], "total": old["total"], "duplicate": True, "status": "new"}
-            if any(i["qty"] > 50 for i in body["p_items"]):
-                raise remote.ApiError(400, "out_of_stock:test")
+            if any(i["qty"] > 5 for i in body["p_items"]):
+                raise remote.ApiError(400, "invalid_qty")
+            for i in body["p_items"]:
+                if (i["product_id"], i["color"], i["size"]) in self.sold_out:
+                    raise remote.ApiError(400, f"out_of_stock:Тест ({i['color']}, {i['size']})")
             prices = {p["id"]: p["price"] for p in self.tables["products"]} or {}
             from shop.data import BY_ID
             sub = sum((prices.get(i["product_id"]) or BY_ID[i["product_id"]]["price"]) * i["qty"] for i in body["p_items"])
@@ -174,6 +199,7 @@ class FakeServer:
             return {"number": number, "total": row["total"], "subtotal": sub, "discount": 0, "delivery": 20,
                     "status": "new", "duplicate": False}
         if "/rpc/orders_by_tokens" in path:
+            assert email, "orders without login"
             return [{"number": o["number"], "status": o["status"], "total": o["total"]}
                     for o in self.tables["orders"] if o.get("client_token") in body["p_tokens"]]
         if "/rpc/order_timeline" in path:
@@ -225,6 +251,8 @@ class FakeServer:
                 out = [r for r in out if r.get("status") == match["status"]]
             if "user_id" in match:
                 out = [r for r in out if r.get("user_id") == match["user_id"]]
+            if table in ("discount_codes", "client_errors", "orders"):
+                assert email, f"{table} without login"
             if table == "profiles" and "id" in match:
                 out = [r for r in out if r.get("id") == match["id"]]
             return [dict(r) for r in out]
@@ -244,6 +272,11 @@ class FakeServer:
                         self.next_id += 1
                     rows.append(r)
             return None
+        if method == "DELETE" and table == "client_errors":
+            assert email == self.ADMIN
+            self.tables[table] = []
+            return None
+
         def hit(r):
             return all(str(r.get(k)) == v for k, v in match.items())
         if method == "PATCH":
@@ -382,9 +415,21 @@ def run(width):
     st.add_to_cart("p01", "beige", "32", 1)
     assert st.cart_count == 3, st.cart_count
     assert st.subtotal == 149 * 2 + 299
-    config.PROMO_CODES = {"SHUMAN10": 10}
-    assert st.apply_promo("shuman10") and st.discount == round(st.subtotal * 0.10)
-    assert not st.apply_promo("XXX")
+    # тахфифро танҳо сервер медиҳад; сабад иваз шуд → тахфиф то санҷиши нав 0
+    st.set_promo("shuman10", 60)
+    assert st.promo == "SHUMAN10" and st.discount == 60 and not st.promo_stale
+    st.add_to_cart("t01", "black", "L", 1)
+    assert st.promo_stale and st.discount == 0
+    st.set_qty(0, 2)
+    assert st.discount == 60
+    st.set_promo("", 0)
+    # ҳадди аксар 5 дона аз як вариант
+    assert st.add_to_cart("t01", "black", "L", 9) == 3 and st.qty_in_cart("t01", "black", "L") == 5
+    assert st.add_to_cart("t01", "black", "L", 1) == 0
+    st.set_qty(0, 99)
+    assert st.cart[0]["qty"] == 5
+    st.set_qty(0, 2)
+    assert st.cart_count == 3
     st.toggle_fav("h01")
     routes = ["/", "/catalog", "/favorites", "/cart", "/profile", "/checkout", "/orders", "/nope"]
     routes += [f"/product/{p['id']}" for p in PRODUCTS] + ["/product/zzz"]
@@ -484,6 +529,7 @@ def run_admin(width):
         assert app.cloud.google_poll() and app.cloud.logged_in
         assert app.cloud.session["email"] == "google.user@gmail.com"
         # фармоиши корбари воридшуда дар дастгоҳи дигар пайдо мешавад
+        app.store.clear_cart()
         app.store.add_to_cart("p01", "navy", "32", 1)
         cust = {"name": "G", "phone": "+992900000000", "city": "Душанбе", "address": "a 1", "payment_label": "Нақд"}
         o2 = app.store.draft_order(cust)
@@ -506,10 +552,26 @@ def run_admin(width):
             ERRORS.append("bad password accepted")
         except remote.ApiError:
             pass
-        # фармоиш аз мизоҷ ба сервер
+        # фармоиш бе ворид шудан манъ аст
+        assert not app.cloud.logged_in and not app.store.orders, "logout must clear local orders"
         app.store.add_to_cart("t01", "black", "L", 1)
         cust = {"name": "Али", "phone": "+992 90 111 22 33", "city": "Душанбе", "address": "Рӯдакӣ 1",
                 "payment_label": "Нақд"}
+        try:
+            app.cloud.submit_order(app.store.draft_order(cust))
+            ERRORS.append("anonymous order accepted")
+        except OrderError as err:
+            assert "ворид" in str(err), str(err)
+        page.go("/checkout")
+        txt = repr([getattr(c, "value", "") for c in walk(page.views[-1])])
+        from shop import i18n as _i18n
+        wall = _i18n.t("Аввал ворид шавед")
+        assert wall in txt, ("checkout without login wall", txt[:600])
+        page.go("/orders")
+        txt = repr([getattr(c, "value", "") for c in walk(page.views[-1])])
+        assert wall in txt, "orders without login wall"
+        # фармоиш аз мизоҷи воридшуда ба сервер
+        app.cloud.login("buyer@x.tj", "pw")
         order = app.store.draft_order(cust)
         assert app.cloud.submit_order(order), "order not synced"
         assert app.cloud.submit_order(dict(order)), "retry failed"
@@ -517,15 +579,31 @@ def run_admin(width):
         app.store.commit_order(order, cust)
         assert not app.store.cart, "cart not cleared after confirmed order"
         # сервер рад кард -> сабад мемонад, фармоиш сабт намешавад
-        app.store.add_to_cart("t01", "black", "L", 60)
+        server.sold_out.add(("t01", "black", "L"))
+        app.store.add_to_cart("t01", "black", "L", 1)
         bad = app.store.draft_order(cust)
         try:
             app.cloud.submit_order(bad)
             ERRORS.append("rejected order reported as success")
         except OrderError as err:
-            assert "анбор" in str(err), str(err)
+            assert "анбор" in str(err) and "Тест (black, L)" in str(err), str(err)
         assert app.store.cart and app.store.find_order(bad["number"] or "-") is None
+        server.sold_out.clear()
         app.store.clear_cart()
+        # рамзи тахфиф: аз сервер
+        server.tables["discount_codes"].append({"code": "WELCOME10", "kind": "percent", "value": 10, "min_total": 0,
+                                                "active": True})
+        assert app.cloud.check_promo("welcome10", 300) == 30
+        try:
+            app.cloud.check_promo("NOPE", 300)
+            ERRORS.append("invalid promo accepted")
+        except remote.ApiError as ex:
+            from shop.sync import promo_error_text
+            assert "эътибор" in promo_error_text(ex)
+        # расонидан: танҳо аз delivery_zones
+        app.cloud.fetch()
+        assert config.delivery_for("Душанбе", 100) == 25 and config.delivery_for("Душанбе", 600) == 0
+        assert config.CITIES == ["Душанбе", "Хуҷанд"], config.CITIES
         first = next(o for o in server.tables["orders"] if o["number"] == app.store.orders[0]["number"])
         first["status"], first["_hist"] = "shipped", ["confirmed", "shipped"]
         assert app.cloud.fetch_statuses() and app.store.orders[0]["status"] == "Дар роҳ", app.store.orders[0]["status"]
@@ -537,10 +615,12 @@ def run_admin(width):
         app.cloud.record_payment(rows[-1]["id"], 100)
         assert server.tables["orders"][-1]["status"] == "confirmed"
         assert server.tables["orders"][-1]["payment_status"] == "paid"
-        for tab in ("orders", "products", "settings"):
+        app.cloud.log_error("test", "boom")
+        for tab in ("orders", "products", "settings", "promos", "delivery", "stock", "errors"):
             app.cloud.login(FakeServer.ADMIN, "pw")
             app.admin.tab = tab
             app.admin.orders = app.admin.products = None
+            app.admin.promos = app.admin.zones = app.admin.stock = app.admin.errors = None
             if tab == "products":
                 app.cloud.seed_products()
             fire_all(page, f"/admin/{tab}", app)
@@ -692,6 +772,9 @@ def run_admin(width):
 
 
 if __name__ == "__main__":
+    import tomllib
+    _ver = tomllib.load(open(os.path.join(ROOT, "pyproject.toml"), "rb"))["project"]["version"]
+    assert config.APP_VERSION == _ver, f"APP_VERSION {config.APP_VERSION} != pyproject {_ver}"
     for w in (390, 800, 1400):
         run(w)
     for w in (390, 1400):

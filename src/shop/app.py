@@ -1,5 +1,6 @@
 """SHUMAN — мағозаи либоси мардона (Flet). Версияи 2.0: тарҳи нав ва аниматсияҳо."""
 import asyncio
+import os
 import time
 import urllib.parse
 
@@ -14,7 +15,7 @@ from .data import (BY_ID, CATEGORIES, COLOR_INFO, PRODUCTS, SIZE_GUIDE_PANTS, SI
 from .state import Store, order_text
 from .banners import STYLES as BANNER_STYLES
 from .storage import KV
-from .sync import CUSTOMER_STEPS, Cloud, OrderError, step_index
+from .sync import CUSTOMER_STEPS, Cloud, OrderError, promo_error_text, step_index
 from .theme import (EASE as T_EASE, FAST, FONTS, HERO_GRADIENTS, MAX_WIDTH, NORMAL, SERIF, SPRING, C, app_theme,
                     badge, card, chip, circle_button, danger_button, field, ghost_button, hairline, label, money,
                     primary_button, serif, set_dark, shadow,
@@ -232,13 +233,29 @@ class ShumanApp:
             self.shell = None
             self.refresh()
 
+    def report(self, place, ex):
+        """Хатогиро ба сервер (барои админ) мефиристад — бе халал ба кор."""
+        try:
+            import traceback
+
+            msg = f"{type(ex).__name__}: {ex}\n" + "".join(traceback.format_exc(limit=6))[-1500:]
+            if remote.IS_WEB:
+                self.cloud.log_error(place, msg)
+            else:
+                self.page.run_thread(self.cloud.log_error, place, msg)
+        except Exception:  # noqa: BLE001
+            pass
+
     def bg(self, fn):
-        """Кор дар замина (дар веб — фавран)."""
+        """Кор дар замина (дар веб — фавран). Хатогиҳо ба сервер навишта мешаванд."""
         def safe():
             try:
                 fn()
-            except Exception:
-                pass
+            except remote.ApiError as ex:
+                if ex.status not in (0, 401):  # бе интернет / сессия — хатои барнома нест
+                    self.report(getattr(fn, "__name__", "bg"), ex)
+            except Exception as ex:  # noqa: BLE001
+                self.report(getattr(fn, "__name__", "bg"), ex)
         if remote.IS_WEB:
             safe()
         else:
@@ -296,6 +313,7 @@ class ShumanApp:
         name = (self.cloud.session or {}).get("name") or self.store.profile.get("name") or ""
         self.toast(f"Хуш омадед, {name.split(' ')[0]}!" if name else "Хуш омадед")
         self.bg(self.cloud.push_pending)
+        self.bg(self.cloud.fetch_statuses)  # фармоишҳои ҳисоб аз сервер
         lang = self._pref("lang", None)
         if isinstance(lang, str):
             self.bg(lambda: self.cloud.save_language(lang))
@@ -396,6 +414,7 @@ class ShumanApp:
         try:
             views = self._build_views(path)
         except Exception as ex:  # ҳеҷ гоҳ экрани холӣ
+            self.report(f"view:{path}", ex)
             self._enter = []
             views = [self.error_view(ex)]
             self.shell = None
@@ -802,9 +821,9 @@ class ShumanApp:
                            "sub": "Нархҳои махсус — то тамом шудани захира.", "cta": "Дидан",
                            "action": lambda e: self.open_category("all", "sale"),
                            "img": max(sale, key=discount_percent)})
-        if config.FREE_DELIVERY_FROM:
-            slides.append({"badge": "РАСОНИДАН", "title": "Ройгон\nдар Душанбе",
-                           "sub": f"Ҳангоми фармоиш аз {money(config.FREE_DELIVERY_FROM)}. Пардохт — ҳангоми гирифтан.",
+        if config.free_from():
+            slides.append({"badge": "РАСОНИДАН", "title": f"Ройгон\nдар {config.CITIES[0]}",
+                           "sub": f"Ҳангоми фармоиш аз {money(config.free_from())}. Пардохт — ҳангоми гирифтан.",
                            "cta": "Каталог", "action": lambda e: self.open_category("all"),
                            "img": next((p for p in PRODUCTS if p["category"] == "jackets"), None)})
         return slides
@@ -976,8 +995,7 @@ class ShumanApp:
 
         perks = ft.ResponsiveRow([
             ft.Container(self._perk_tile(IC.LOCAL_SHIPPING_OUTLINED, "Расонидан",
-                                         f"Душанбе — {money(config.DELIVERY_DUSHANBE)}" if config.DELIVERY_DUSHANBE
-                                         else "Дар тамоми Тоҷикистон"), col={"xs": 12, "sm": 4}),
+                                         self._delivery_short()), col={"xs": 12, "sm": 4}),
             ft.Container(self._perk_tile(IC.PAYMENTS_OUTLINED, "Пардохт", "Ҳангоми гирифтан"), col={"xs": 12, "sm": 4}),
             ft.Container(self._perk_tile(IC.CACHED_ROUNDED, "Иваз", "Дар давоми 14 рӯз"), col={"xs": 12, "sm": 4}),
         ], spacing=12, run_spacing=12)
@@ -1135,10 +1153,31 @@ class ShumanApp:
             body = self.product_grid(items)
         return self.wrap(self.top_bar("Дӯстдоштаҳо"), body)
 
+    @staticmethod
+    def _delivery_short():
+        z = config.zone_for(config.CITIES[0]) if config.CITIES else None
+        return f"{z['name']} — {money(z['fee'])}" if z and z["fee"] else "Дар тамоми Тоҷикистон"
+
+    @staticmethod
+    def _delivery_long():
+        z = config.zone_for(config.CITIES[0]) if config.CITIES else None
+        if not z:
+            return "Расонидан дар тамоми Тоҷикистон"
+        txt = f"Расонидан дар {z['name']} — {money(z['fee'])}"
+        return txt + (f", аз {money(z['free_from'])} ройгон" if z["free_from"] else "")
+
     # ---------------------------------------------------------------- product
     def product_view(self, pid):
         p = BY_ID[pid]
         sel = {"color": p["colors"][0], "size": p["sizes"][0] if len(p["sizes"]) == 1 else None, "qty": 1}
+        stock = {}  # "ранг|андоза" -> миқдор дар анбор (аз сервер)
+        stock_hint = ft.Text("", size=12, color=C.SUB, visible=False)
+
+        def left(c, z):
+            """Чанд дона боз илова кардан мумкин аст (анбор ва ҳадди 5 дона)."""
+            have = self.store.qty_in_cart(p["id"], c, z)
+            cap = config.MAX_QTY if not stock else min(config.MAX_QTY, stock.get(f"{c}|{z}", 0))
+            return max(0, cap - have)
         img_h = 460 if self.wide else min(420, max(320, self.width * 0.95))
 
         def image(c):
@@ -1161,14 +1200,39 @@ class ShumanApp:
                 on_click=lambda e, c=c: pick_color(c), tooltip=COLOR_INFO[c][0],
             ) for c in p["colors"]]
 
+        def sold_out(z):
+            return bool(stock) and stock.get(f"{sel['color']}|{z}", 0) <= 0
+
         def build_sizes():
+            if sel["size"] and sold_out(sel["size"]):
+                sel["size"] = None
             sizes_row.controls = [ft.Container(
-                ft.Text(s, size=14, weight=ft.FontWeight.W_700, color=C.ON_PRIMARY if s == sel["size"] else C.TEXT),
+                ft.Text(s, size=14, weight=ft.FontWeight.W_700,
+                        color=C.ON_PRIMARY if s == sel["size"] else (C.MUTED if sold_out(s) else C.TEXT),
+                        style=ft.TextStyle(decoration=ft.TextDecoration.LINE_THROUGH) if sold_out(s) else None),
                 bgcolor=C.PRIMARY if s == sel["size"] else C.SURFACE, height=46,
                 border=ft.border.all(1.2, C.PRIMARY if s == sel["size"] else C.BORDER), border_radius=12,
                 padding=ft.padding.symmetric(horizontal=18), alignment=ft.alignment.center, animate=FAST,
-                on_click=lambda e, s=s: pick_size(s), ink=True,
+                on_click=None if sold_out(s) else (lambda e, s=s: pick_size(s)), ink=not sold_out(s),
+                tooltip="Тамом шуд" if sold_out(s) else None, opacity=0.45 if sold_out(s) else 1,
             ) for s in p["sizes"]]
+            upd_stock_hint()
+
+        def upd_stock_hint():
+            if not stock:
+                stock_hint.visible = False
+                return
+            if all(sold_out(z) for z in p["sizes"]):
+                stock_hint.value, stock_hint.color = "Ин ранг ҳоло тамом шуд", C.DANGER
+            elif sel["size"]:
+                n = stock.get(f"{sel['color']}|{sel['size']}", 0)
+                stock_hint.value = f"Дар анбор кам монд: {n} дона" if n <= 3 else "Дар анбор ҳаст"
+                stock_hint.color = C.ACCENT if n <= 3 else C.SUB
+            else:
+                stock_hint.value, stock_hint.color = "Хатзада — тамом шуд", C.SUB
+            stock_hint.visible = True
+            sel["qty"] = max(1, min(sel["qty"], max(1, left(sel["color"], sel["size"])) if sel["size"] else sel["qty"]))
+            qty_text.value = str(sel["qty"])
 
         def upd():
             try:
@@ -1181,6 +1245,7 @@ class ShumanApp:
             img_switch.content = image(c)
             color_name.value = COLOR_INFO[c][0]
             build_colors()
+            build_sizes()
             upd()
 
         def pick_size(s):
@@ -1190,9 +1255,25 @@ class ShumanApp:
             upd()
 
         def change_qty(dlt):
-            sel["qty"] = max(1, min(20, sel["qty"] + dlt))
+            cap = left(sel["color"], sel["size"]) if sel["size"] else config.MAX_QTY
+            if dlt > 0 and sel["qty"] >= max(1, cap):
+                self.toast(f"Ҳадди аксар {config.MAX_QTY} дона аз як маҳсулот" if cap >= sel["qty"] or not stock
+                           else f"Дар анбор ҳамагӣ {stock.get(sel['color'] + '|' + sel['size'], 0)} дона", C.DANGER)
+                return
+            sel["qty"] = max(1, min(max(1, cap), sel["qty"] + dlt))
             qty_text.value = str(sel["qty"])
             upd()
+
+        def load_stock():
+            try:
+                got = self.cloud.variants(p["id"]) if self.cloud.enabled else {}
+            except Exception:  # noqa: BLE001
+                return
+            if got:
+                stock.clear()
+                stock.update(got)
+                build_sizes()
+                upd()
 
         def ensure_size():
             if sel["size"]:
@@ -1207,10 +1288,18 @@ class ShumanApp:
         add_btn = ft.Container(ft.Row([add_icon, add_label], alignment=ft.MainAxisAlignment.CENTER, spacing=10),
                                bgcolor=C.PRIMARY, height=56, border_radius=8, expand=True, animate=NORMAL, ink=True)
 
-        def add(e):
+        def can_add():
             if not ensure_size():
+                return False
+            if left(sel["color"], sel["size"]) <= 0:
+                self.toast(f"Дар сабад аллакай ҳадди аксар ({config.MAX_QTY} дона) ё ҳамаи бақия ҳаст", C.DANGER)
+                return False
+            return True
+
+        def add(e):
+            if not can_add():
                 return
-            self.store.add_to_cart(p["id"], sel["color"], sel["size"], sel["qty"])
+            self.store.add_to_cart(p["id"], sel["color"], sel["size"], min(sel["qty"], left(sel["color"], sel["size"])))
             self.dirty = True
             self.update_nav(self.shell_tab or "/")
             add_label.value, add_icon.name, add_btn.bgcolor = "Илова шуд", IC.CHECK_ROUNDED, C.SUCCESS
@@ -1229,9 +1318,11 @@ class ShumanApp:
         def buy_now(e):
             if not ensure_size():
                 return
-            self.store.add_to_cart(p["id"], sel["color"], sel["size"], sel["qty"])
+            if left(sel["color"], sel["size"]) > 0:
+                self.store.add_to_cart(p["id"], sel["color"], sel["size"],
+                                       min(sel["qty"], left(sel["color"], sel["size"])))
             self.dirty = True
-            self.go("/checkout")
+            self.go_checkout()
 
         def ask(e):
             msg = (f"Салом! Ман ба {p['name']} ({COLOR_INFO[sel['color']][0]}"
@@ -1240,6 +1331,7 @@ class ShumanApp:
 
         build_colors()
         build_sizes()
+        self.bg(load_stock)
         cat = next((c["name"] for c in CATEGORIES if c["id"] == p["category"]), "")
         d = discount_percent(p)
 
@@ -1279,17 +1371,14 @@ class ShumanApp:
                                                      weight=ft.FontWeight.W_700)], spacing=4, tight=True),
                                      on_click=lambda e: self.size_guide(p), padding=6, border_radius=10, ink=True)],
                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
-                sizes_row, size_hint,
+                sizes_row, size_hint, stock_hint,
             ], spacing=10), 2),
             self.enter(ft.Column([
                 text("Тавсиф", 15, ft.FontWeight.W_800),
                 ft.Text(p.get("desc") or "—", size=14, color=C.SUB),
             ], spacing=6), 3),
             self.enter(card(ft.Column([
-                self._perk(IC.LOCAL_SHIPPING_OUTLINED,
-                           (f"Расонидан дар Душанбе — {money(config.DELIVERY_DUSHANBE)}, "
-                            f"аз {money(config.FREE_DELIVERY_FROM)} ройгон") if config.FREE_DELIVERY_FROM
-                           else f"Расонидан дар Душанбе — {money(config.DELIVERY_DUSHANBE)}"),
+                self._perk(IC.LOCAL_SHIPPING_OUTLINED, self._delivery_long()),
                 self._perk(IC.CACHED_ROUNDED, "Иваз ё баргардонидан дар давоми 14 рӯз"),
                 self._perk(IC.VERIFIED_OUTLINED, "Пардохт ҳангоми гирифтан — бе пешпардохт"),
             ], spacing=12), padding=16), 4),
@@ -1366,19 +1455,40 @@ class ShumanApp:
         free_hint = ft.Text("", size=12, color=C.ACCENT)
         count_t = ft.Text("", color=C.SUB, size=14)
 
+        home_city = st.profile.get("city") if st.profile.get("city") in config.CITIES else \
+            (config.CITIES[0] if config.CITIES else "")
+
         def upd_summary():
-            delivery = st.delivery_fee("Душанбе")
+            if st.promo_stale and self.cloud.logged_in:
+                self.bg(recheck_promo)
+            delivery = st.delivery_fee(home_city)
             subtotal_t.value = money(st.subtotal)
             discount_t.value = "−" + money(st.discount)
             discount_t.color = C.DANGER
             discount_row.visible = st.discount > 0
             delivery_t.value = "Ройгон" if delivery == 0 else money(delivery)
-            total_t.value = money(st.total("Душанбе"))
-            left = config.FREE_DELIVERY_FROM - (st.subtotal - st.discount)
-            free_hint.visible = delivery > 0 and config.FREE_DELIVERY_FROM > 0 and left > 0
-            free_hint.value = f"Боз {money(left)} — ва расонидан дар Душанбе ройгон мешавад"
+            total_t.value = money(st.total(home_city))
+            ff = config.free_from(home_city)
+            left = ff - (st.subtotal - st.discount)
+            free_hint.visible = delivery > 0 and ff > 0 and left > 0
+            free_hint.value = f"Боз {money(left)} — ва расонидан дар {home_city} ройгон мешавад"
             count_t.value = f"{st.cart_count} дона"
             self.update_nav("/cart")
+
+        def recheck_promo():
+            """Сабад иваз шуд → тахфифро сервер аз нав ҳисоб мекунад."""
+            code = st.promo
+            try:
+                amount = self.cloud.check_promo(code, st.subtotal)
+                st.set_promo(code, amount)
+            except Exception as ex:  # noqa: BLE001
+                if getattr(ex, "status", 1) == 0:
+                    return
+                st.set_promo("", 0)
+                self.toast(promo_error_text(ex), C.DANGER)
+            if code == st.promo or not st.promo:
+                upd_summary()
+                upd()
 
         def upd():
             try:
@@ -1393,6 +1503,9 @@ class ShumanApp:
 
             def set_qty(dlt):
                 if item not in st.cart:
+                    return
+                if dlt > 0 and item["qty"] >= config.MAX_QTY:
+                    self.toast(f"Ҳадди аксар {config.MAX_QTY} дона аз як маҳсулот", C.DANGER)
                     return
                 q = item["qty"] + dlt
                 if q <= 0:
@@ -1453,21 +1566,39 @@ class ShumanApp:
             items_col.controls.append(self.enter(make_row(it), i))
 
         promo_block = ft.Container()
-        if config.PROMO_CODES:
+        if self.cloud.enabled:
             promo_field = ft.TextField(
                 value=st.promo, hint_text="Рамзи тахфиф", border_radius=8, border_color=C.BORDER, filled=True,
                 fill_color=C.SURFACE, dense=True, expand=True, color=C.TEXT,
                 capitalization=ft.TextCapitalization.CHARACTERS, prefix_icon=IC.LOCAL_OFFER_OUTLINED)
 
             def apply(e):
-                if st.apply_promo(promo_field.value):
+                code = (promo_field.value or "").strip().upper()
+                if not code:
+                    st.set_promo("", 0)
                     promo_field.error_text = None
                     upd_summary()
                     upd()
-                    self.toast(f"Рамз қабул шуд: −{config.PROMO_CODES[st.promo]}%")
-                else:
-                    promo_field.error_text = "Рамз нодуруст аст"
+                    return
+                if not self.cloud.logged_in:
+                    self.toast("Барои рамзи тахфиф аввал ворид шавед")
+                    self.require_login("/cart")
+                    return
+
+                def work():
+                    try:
+                        amount = self.cloud.check_promo(code, st.subtotal)
+                    except Exception as ex:  # noqa: BLE001
+                        promo_field.error_text = promo_error_text(ex)
+                        upd()
+                        return
+                    st.set_promo(code, amount)
+                    promo_field.error_text = None
+                    upd_summary()
                     upd()
+                    self.toast(f"Рамз қабул шуд: −{money(amount)}" if amount else "Рамз қабул шуд")
+
+                self.bg(work)
 
             promo_field.on_submit = apply
             promo_block = ft.Row([promo_field, ft.Container(primary_button("Татбиқ", apply, height=48))], spacing=10)
@@ -1476,7 +1607,7 @@ class ShumanApp:
         summary = card(ft.Column([
             ft.Row([ft.Text("Маҳсулот", color=C.SUB, size=14), subtotal_t], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
             discount_row,
-            ft.Row([ft.Text("Расонидан (Душанбе)", color=C.SUB, size=14), delivery_t],
+            ft.Row([ft.Text(f"Расонидан ({home_city})", color=C.SUB, size=14), delivery_t],
                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
             free_hint,
             ft.Divider(color=C.BORDER),
@@ -1488,16 +1619,35 @@ class ShumanApp:
                    vertical_alignment=ft.CrossAxisAlignment.CENTER),
             ft.Text("Барои нест кардан маҳсулотро ба чап кашед", size=12, color=C.SUB),
             items_col, promo_block, self.enter(summary, 3),
-            primary_button("Расмиятдарории фармоиш", lambda e: self.go("/checkout"), IC.ARROW_FORWARD_ROUNDED),
+            ft.Text("Ҳадди аксар 5 дона аз ҳар маҳсулот. Нархи ниҳоиро сервер ҳангоми фармоиш тасдиқ мекунад.",
+                    size=12, color=C.SUB),
+            primary_button("Расмиятдарории фармоиш", lambda e: self.go_checkout(), IC.ARROW_FORWARD_ROUNDED),
             spacing=14,
         )
 
     # --------------------------------------------------------------- checkout
+    def go_checkout(self):
+        """Фармоиш танҳо пас аз ворид шудан."""
+        if self.cloud.enabled and not self.cloud.logged_in:
+            self.toast("Барои фармоиш аввал ворид шавед ё сабт шавед")
+            self.require_login("/checkout")
+            return
+        self.go("/checkout")
+
+    def login_wall(self, route, heading, text_):
+        return self.sub_view(route, heading, self.wrap(self.empty(
+            IC.LOCK_OUTLINE, "Аввал ворид шавед", text_, "Ворид шудан / Сабт шудан",
+            lambda e: self.require_login(route)), top=4))
+
     def checkout_view(self):
+        if self.cloud.enabled and not self.cloud.logged_in:
+            return self.login_wall("/checkout", "Расмиятдарорӣ",
+                                   "Барои фармоиш ҳисоб лозим аст — ҳолати фармоиш ва таърихи он дар ҳамаи "
+                                   "дастгоҳҳои шумо нигоҳ дошта мешавад.")
         st = self.store
         f = self.form
         for k in ("name", "phone", "city", "address"):
-            f.setdefault(k, st.profile.get(k, "") or ("Душанбе" if k == "city" else ""))
+            f.setdefault(k, st.profile.get(k, "") or ((config.CITIES[0] if config.CITIES else "") if k == "city" else ""))
         f.setdefault("comment", "")
         f.setdefault("payment", "cash")
         if not f["phone"]:
@@ -1526,7 +1676,7 @@ class ShumanApp:
             total_t.value = money(st.total(f["city"]))
 
         def on_city(e):
-            f["city"] = e.control.value or "Душанбе"
+            f["city"] = e.control.value or (config.CITIES[0] if config.CITIES else "")
             upd_totals()
             self.page.update()
 
@@ -1605,8 +1755,14 @@ class ShumanApp:
                                         alignment=ft.MainAxisAlignment.CENTER, spacing=10)
             self.page.update()
             try:
+                if st.promo_stale:  # тахфиф барои сабади ҳозира
+                    st.set_promo(st.promo, self.cloud.check_promo(st.promo, st.subtotal))
+                    order = st.draft_order(customer, f.get("token"))
                 self.cloud.submit_order(order)
-            except OrderError as err:
+            except Exception as err:  # noqa: BLE001
+                if not isinstance(err, OrderError):
+                    err = OrderError(promo_error_text(err) if st.promo else str(err))
+                    st.set_promo("", 0)
                 self.submitting = False
                 submit_btn.disabled = False
                 submit_btn.content = submit_content
@@ -1791,6 +1947,9 @@ class ShumanApp:
     # ----------------------------------------------------------------- orders
     def orders_view(self):
         st = self.store
+        if self.cloud.enabled and not self.cloud.logged_in:
+            return self.login_wall("/orders", "Фармоишҳои ман",
+                                   "Фармоишҳо ба ҳисоби шумо баста шудаанд. Ворид шавед, то онҳо ва ҳолаташонро бинед.")
         if time.time() - self._status_checked > 6 and self.cloud.enabled:
             self._status_checked = time.time()
 
@@ -2180,6 +2339,19 @@ def build_splash():
     return root, parts
 
 
+def _mark_ui_ready():
+    """Ба шаблони Flutter (tools/patch_template.py) хабар медиҳад, ки экрани оғози Python дида мешавад —
+    экрани оғози Flutter танҳо баъд аз ин нопадид мешавад, бинобар ин дар байн экрани сафед нест."""
+    tmp = os.environ.get("FLET_APP_STORAGE_TEMP")
+    if not tmp:
+        return
+    try:
+        with open(os.path.join(tmp, "shuman_ui_ready"), "w") as f:
+            f.write("1")
+    except OSError:
+        pass
+
+
 async def main(page: ft.Page):
     page.bgcolor = C.BG
     kv = KV(page)
@@ -2195,7 +2367,8 @@ async def main(page: ft.Page):
         sp["tag"].opacity = 1
     try:
         page.update()
-        await asyncio.sleep(0.05)
+        await asyncio.sleep(0.15)  # то Flutter кадри аввалро кашад
+        _mark_ui_ready()
         sp["logo"].scale, sp["logo"].opacity = 1, 1
         page.update(sp["logo"])
         await asyncio.sleep(0.25)

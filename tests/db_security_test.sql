@@ -13,12 +13,12 @@ begin
 
   -- users (unverified owner first)
   insert into auth.users (id, email, email_confirmed_at, aud, role) values
-    (owner_id, 'workertjk@gmail.com', null, 'authenticated', 'authenticated'),
+    (owner_id, 'owner_email@example.com', null, 'authenticated', 'authenticated'),
     (super_id, 'super.test@shuman.test', now(), 'authenticated', 'authenticated'),
     (mk_id, 'mk.test@shuman.test', now(), 'authenticated', 'authenticated'),
     (cust_id, 'cust.test@shuman.test', now(), 'authenticated', 'authenticated'),
     (cust2_id, 'cust2.test@shuman.test', now(), 'authenticated', 'authenticated'),
-    (fake_id, 'WorkerTJK@gmail.com.evil.test', now(), 'authenticated', 'authenticated');
+    (fake_id, 'Owner_Email@example.com.evil.test', now(), 'authenticated', 'authenticated');
 
   -- T1 unverified owner email gets nothing
   select count(*) into n from user_roles where user_id = owner_id;
@@ -36,7 +36,7 @@ begin
 
   -- act as OWNER
   execute 'set local role authenticated';
-  perform set_config('request.jwt.claims', json_build_object('sub', owner_id, 'email', 'workertjk@gmail.com', 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', owner_id, 'email', 'owner_email@example.com', 'role', 'authenticated')::text, true);
   perform admin_set_role('super.test@shuman.test', 'super_admin');
   perform admin_set_role('mk.test@shuman.test', 'marketing');
   ok := ok + 1; rep := rep || E'\nPASS T4 owner granted super_admin and marketing';
@@ -206,7 +206,7 @@ begin
   select count(*) into n from messages where conversation_id = conv;
   if n = 0 then ok := ok + 1; rep := rep || E'\nPASS T43 marketing has no chat access by default';
   else bad := bad + 1; rep := rep || E'\nFAIL T43'; end if;
-  perform set_config('request.jwt.claims', json_build_object('sub', owner_id, 'email', 'workertjk@gmail.com', 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', owner_id, 'email', 'owner_email@example.com', 'role', 'authenticated')::text, true);
   perform admin_set_support_access(mk_id, true);
   perform set_config('request.jwt.claims', json_build_object('sub', mk_id, 'email', 'mk.test@shuman.test', 'role', 'authenticated')::text, true);
   insert into messages (conversation_id, sender_kind, body) values (conv, 'staff', 'Салом! Чӣ хизмат?');
@@ -224,7 +224,7 @@ begin
   exception when others then ok := ok + 1; rep := rep || E'\nPASS T47 review requires a delivered purchase'; end;
 
   -- owner can revoke super; super is then powerless
-  perform set_config('request.jwt.claims', json_build_object('sub', owner_id, 'email', 'workertjk@gmail.com', 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', owner_id, 'email', 'owner_email@example.com', 'role', 'authenticated')::text, true);
   perform admin_revoke_role(super_id);
   perform set_config('request.jwt.claims', json_build_object('sub', super_id, 'email', 'super.test@shuman.test', 'role', 'authenticated')::text, true);
   update settings set value = '""' where key = 'phone';

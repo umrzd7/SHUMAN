@@ -1,7 +1,8 @@
 -- =====================================================================
 --  SHUMAN — базаи маълумот (Supabase → SQL Editor → New query → Run)
---  ⚠️  Дар охири файл почтаи (email) худро нависед — он почтаи АДМИН аст.
---  Ин файлро чанд бор иҷро кардан мумкин аст — маълумот нест намешавад.
+--  ⚠️  ТАНҲО барои лоиҳаи НАВ ва холӣ. Дар базаи кории мавҷуда иҷро НАКУНЕД:
+--      ин версияи аввал аст ва миграцияҳои баъдӣ (002…) қоидаҳои онро иваз кардаанд.
+--  Ҳамаи файлҳо бо тартиби рақам иҷро мешаванд — дастур: SUPABASE.md
 -- =====================================================================
 
 create table if not exists public.settings (
@@ -164,6 +165,4 @@ grant select, insert, update on public.profiles to authenticated;
 grant select on public.admins to authenticated;
 grant insert on public.auth_handoff to anon, authenticated;
 
--- ↓↓↓ ПОЧТАИ ХУДРО НАВИСЕД (ҳамон почтае, ки дар Authentication → Users илова мекунед) ↓↓↓
-insert into public.admins (email) values ('saidusmonumarzoda5@gmail.com')
-on conflict (email) do nothing;
+-- Админҳо акнун дар ҷадвали user_roles (миграцияи 002) — почтаи соҳиб дар app_config.owner_email.
