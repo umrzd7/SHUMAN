@@ -816,9 +816,13 @@ class ShumanApp:
         cats = ft.Row(scroll=ft.ScrollMode.HIDDEN, spacing=12, controls=[
             self.enter(ft.Container(
                 ft.Column([
-                    ft.Container(ft.Icon(icon(c["icon"]), color=C.PRIMARY, size=26), width=64, height=64,
-                                 border_radius=12, bgcolor=C.SURFACE, alignment=ft.alignment.center, shadow=shadow(0.4)),
-                    ft.Text(c["name"], size=11, color=C.TEXT, weight=ft.FontWeight.W_600),
+                    # иконаҳои хаттии худи SHUMAN (биринҷӣ), на иконаҳои умумии Material
+                    ft.Container(ft.Image(src=f"icons/cat_{c['id']}.png", width=32, height=32,
+                                          fit=ft.ImageFit.CONTAIN),
+                                 width=68, height=68, border_radius=12, bgcolor=C.SURFACE, border=hairline(),
+                                 alignment=ft.alignment.center),
+                    ft.Text(c["name"], size=11, color=C.SUB, weight=ft.FontWeight.W_600,
+                            style=ft.TextStyle(letter_spacing=0.3)),
                 ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=8),
                 on_click=lambda e, cid=c["id"]: self.open_category(cid), padding=ft.padding.only(top=4, bottom=4),
             ), i) for i, c in enumerate(CATEGORIES) if c["id"] != "all"
