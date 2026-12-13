@@ -198,7 +198,8 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     for garment, color in needed:
         path = OUT / f"{garment}_{color}.jpg"
-        render(garment, color).save(path, quality=88)
+        # 600 px — барои телефон кофӣ ва зуд бор мешавад
+        render(garment, color).resize((600, 600)).save(path, quality=82, optimize=True, progressive=True)
         print("✓", path.name)
 
 

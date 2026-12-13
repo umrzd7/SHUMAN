@@ -305,10 +305,13 @@ class ShumanApp:
         async def run():
             await asyncio.sleep(0.04)
             show()
-            try:
-                self.page.update()
+            try:  # танҳо идораҳои аниматсия, на тамоми саҳифа
+                self.page.update(*[c for c, _ in items])
             except Exception:
-                pass
+                try:
+                    self.page.update()
+                except Exception:
+                    pass
 
         if not self.run_async(run):
             show()
@@ -325,13 +328,13 @@ class ShumanApp:
         async def run():
             b.scale = 1.5
             try:
-                self.page.update()
+                self.page.update(b)
             except Exception:
                 return
             await asyncio.sleep(0.18)
             b.scale = 1
             try:
-                self.page.update()
+                self.page.update(b)
             except Exception:
                 pass
 
@@ -431,7 +434,9 @@ class ShumanApp:
                         "/favorites": self.favorites, "/profile": self.profile}
             self._building_tab = True
             try:
-                self.body.content = builders[path]()
+                # AnimatedSwitcher кӯдакони кӯтоҳро дар марказ мегузорад — мундариҷаро ба боло мечаспонем
+                self.body.content = ft.Container(builders[path](), alignment=ft.alignment.top_center, expand=True,
+                                                 key=f"tab{path}")
             finally:
                 self._building_tab = False
             self.shell_tab = path
@@ -693,33 +698,45 @@ class ShumanApp:
 
     def hero_slide(self, s, i, height):
         g = HERO_GRADIENTS[i % len(HERO_GRADIENTS)]
+        w = self.width
+        compact = w < 600
         img = None
-        if s.get("img"):
-            img = ft.Container(width=height * 0.82, height=height * 0.82, border_radius=24,
+        if s.get("img") and w >= 340:
+            side = min(height * (0.62 if compact else 0.8), (min(w, MAX_WIDTH) - 36) * 0.36)
+            img = ft.Container(width=side, height=side, border_radius=22,
                                image=ft.DecorationImage(src=image_for(s["img"]), fit=ft.ImageFit.COVER),
-                               rotate=0.06, shadow=[ft.BoxShadow(blur_radius=30, color="#55000000",
-                                                                                offset=ft.Offset(0, 12))])
+                               rotate=0.05, shadow=[ft.BoxShadow(blur_radius=26, color="#55000000",
+                                                                 offset=ft.Offset(0, 10))])
+        ell = ft.TextOverflow.ELLIPSIS
+        tsize = (20 if w < 360 else 23) if compact else 34
+        items = []
+        if s.get("badge"):
+            items.append(ft.Container(
+                ft.Text(s["badge"], size=10 if compact else 11, weight=ft.FontWeight.W_800, color="#FFFFFF",
+                        max_lines=1, overflow=ell),
+                bgcolor="#33FFFFFF", border_radius=10, padding=ft.padding.symmetric(horizontal=10, vertical=5)))
+        items += [
+            ft.Text(s["title"], size=tsize, weight=ft.FontWeight.W_900, color="#FFFFFF", max_lines=2, overflow=ell),
+            ft.Text(s["sub"], size=12 if compact else 13, color="#D6E2DB", max_lines=2, overflow=ell),
+            ft.Container(
+                ft.Row([ft.Text(s["cta"], color="#111111", size=13, weight=ft.FontWeight.W_800, max_lines=1),
+                        ft.Icon(IC.ARROW_FORWARD_ROUNDED, color="#111111", size=16)], tight=True, spacing=6),
+                bgcolor="#FFFFFF", border_radius=20, padding=ft.padding.symmetric(horizontal=16, vertical=9),
+                on_click=s["action"], ink=True),
+        ]
+        text_col = ft.Column(items, spacing=8 if compact else 10, alignment=ft.MainAxisAlignment.CENTER,
+                             horizontal_alignment=ft.CrossAxisAlignment.START, tight=True)
         return ft.Container(
-            key=f"slide{i}", height=height, border_radius=28, padding=ft.padding.only(left=24, right=12, top=20, bottom=20),
+            key=f"slide{i}", height=height, border_radius=26,
+            padding=ft.padding.only(left=20 if compact else 28, right=14, top=16, bottom=16),
             gradient=ft.LinearGradient(begin=ft.alignment.top_left, end=ft.alignment.bottom_right, colors=g),
-            content=ft.Row([
-                ft.Column([
-                    badge(s["badge"], "#33FFFFFF") if s.get("badge") else ft.Container(),
-                    ft.Text(s["title"], size=26 if self.width < 600 else 34, weight=ft.FontWeight.W_900,
-                            color="#FFFFFF", max_lines=3),
-                    ft.Text(s["sub"], size=13, color="#D6E2DB", max_lines=2),
-                    ft.Container(
-                        ft.Row([ft.Text(s["cta"], color="#111111", size=13, weight=ft.FontWeight.W_800),
-                                ft.Icon(IC.ARROW_FORWARD_ROUNDED, color="#111111", size=16)], tight=True, spacing=6),
-                        bgcolor="#FFFFFF", border_radius=22, padding=ft.padding.symmetric(horizontal=18, vertical=10),
-                        on_click=s["action"], ink=True),
-                ], spacing=10, expand=True, alignment=ft.MainAxisAlignment.CENTER),
-            ] + ([img] if img and self.width >= 360 else []), vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=8),
+            content=ft.Row([ft.Container(text_col, expand=True)] + ([img] if img else []),
+                           vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=10),
         )
 
     def hero(self):
         slides = self.hero_slides()
-        height = 220 if self.width < 700 else 300
+        height = 216 if self.width < 700 else 300
         state = {"i": 0}
         switcher = ft.AnimatedSwitcher(self.hero_slide(slides[0], 0, height),
                                        transition=ft.AnimatedSwitcherTransition.FADE, duration=550,
@@ -736,8 +753,8 @@ class ShumanApp:
             state["i"] = j % len(slides)
             switcher.content = self.hero_slide(slides[state["i"]], state["i"], height)
             paint()
-            try:
-                self.page.update()
+            try:  # танҳо карусел
+                self.page.update(switcher, dots)
             except Exception:
                 pass
 
@@ -1687,7 +1704,7 @@ class ShumanApp:
                               ft.Text(config.BRAND, weight=ft.FontWeight.W_900, color=C.TEXT)], spacing=10),
                 content=ft.Container(ft.Column([ft.Text(config.ABOUT_TEXT, size=14, color=C.TEXT)]
                                                + ([ft.Text("\n".join(lines), size=13, color=C.SUB)] if lines else [])
-                                               + [ft.Text("Версия 2.2", size=12, color=C.SUB)],
+                                               + [ft.Text("Версия 2.3", size=12, color=C.SUB)],
                                                tight=True, spacing=12), width=360),
                 actions=[ft.TextButton("Пӯшидан", on_click=lambda ev: self.page.close(dlg))], bgcolor=C.SURFACE)
             self.page.open(dlg)

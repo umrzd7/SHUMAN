@@ -21,18 +21,43 @@ class ApiError(Exception):
         self.code = code or ""
 
 
+_SSL = None
+
+
 def _ssl_context():
-    import ssl
+    """Як контексти SSL барои ҳамаи дархостҳо (сохтани он ҳар бор суст аст)."""
+    global _SSL
+    if _SSL is None:
+        import ssl
 
-    try:
-        import certifi
+        try:
+            import certifi
 
-        return ssl.create_default_context(cafile=certifi.where())
-    except Exception:
-        return ssl.create_default_context()
+            _SSL = ssl.create_default_context(cafile=certifi.where())
+        except Exception:
+            _SSL = ssl.create_default_context()
+    return _SSL
+
+
+# Дархостҳое, ки такрор кардани онҳо бехатар аст (хондан ё фармоиш бо калиди ягона).
+_SAFE_RPC = ("/rpc/create_order", "/rpc/orders_by_tokens", "/rpc/check_promo", "/rpc/is_admin", "/rpc/my_role")
+_RETRY_STATUS = (0, 429, 502, 503, 504)
 
 
 def http(method, url, headers=None, body=None, timeout=15, raw=None):
+    """Дархост бо такрори худкор, вақте ки сервер банд аст ё шабака лаҳзае канда шуд."""
+    retry = raw is None and (method == "GET" or any(url.split("?")[0].endswith(r) for r in _SAFE_RPC))
+    delays = (0.5, 1.2) if retry else ()
+    for attempt in range(len(delays) + 1):
+        try:
+            return _http_once(method, url, headers, body, timeout, raw)
+        except ApiError as e:
+            if attempt >= len(delays) or e.status not in _RETRY_STATUS:
+                raise
+            time.sleep(delays[attempt])
+
+
+def _http_once(method, url, headers=None, body=None, timeout=15, raw=None):
     headers = dict(headers or {})
     data = None
     if raw is not None:

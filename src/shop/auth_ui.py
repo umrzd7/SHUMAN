@@ -215,9 +215,7 @@ class AuthScreens:
     def _google_button(self):
         return ft.Container(
             ft.Row([
-                ft.Container(ft.Text("G", size=17, weight=ft.FontWeight.W_900, color="#4285F4"),
-                             width=30, height=30, border_radius=15, bgcolor="#FFFFFF",
-                             alignment=ft.alignment.center, border=ft.border.all(1, "#E6E6E6")),
+                ft.Image(src="google.png", width=22, height=22, fit=ft.ImageFit.CONTAIN),
                 ft.Text("Идома бо Google", size=15, weight=ft.FontWeight.W_700, color=C.TEXT),
             ], alignment=ft.MainAxisAlignment.CENTER, spacing=12),
             bgcolor=C.SURFACE, border_radius=28, height=56, on_click=lambda e: self.google(), ink=True,

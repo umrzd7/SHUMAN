@@ -202,7 +202,10 @@ def install(page):
     original = page.update
 
     def update(*controls):
-        translate_page(page, controls)
+        # Барои тоҷикӣ (забони асосии код) дарахтро намегузарем — барнома тезтар кор мекунад.
+        # Ҳангоми иваз кардани забон тамоми экранҳо аз нав сохта мешаванд, бинобар ин барқарор кардан лозим нест.
+        if _lang != "tg":
+            translate_page(page, controls)
         return original(*controls)
 
     try:
