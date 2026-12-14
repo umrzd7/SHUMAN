@@ -26,6 +26,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+          cache: gradle
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -59,11 +60,16 @@ jobs:
           fi
       - name: flutter build apk
         # як APK барои ҳамаи телефонҳои Android (arm64 + arm32). Бе obfuscate — то хатогиҳо дар журнал хонда шаванд
-        run: >
-          flutter build apk --release
-          --target-platform android-arm,android-arm64
-          --build-number ${{ github.run_number }} --build-name 3.1.${{ github.run_number }}
-          --dart-define=APP_VERSION=3.1.${{ github.run_number }}
+        # Maven баъзан 429 медиҳад — то 3 бор кӯшиш
+        run: |
+          for i in 1 2 3; do
+            flutter build apk --release \
+              --target-platform android-arm,android-arm64 \
+              --build-number ${{ github.run_number }} --build-name 3.1.${{ github.run_number }} \
+              --dart-define=APP_VERSION=3.1.${{ github.run_number }} && exit 0
+            echo "::warning::Кӯшиши $i нашуд, 30 сония баъд боз…"; sleep 30
+          done
+          exit 1
       - name: Ном гузоштан
         run: |
           rm -f android/app/upload.jks android/key.properties
