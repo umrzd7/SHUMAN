@@ -63,6 +63,7 @@ class _CatalogTabState extends State<CatalogTab> {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<Store>();
+    if (s.catCategory != 'all' && !s.shopCategories.any((c) => c.id == s.catCategory)) s.catCategory = 'all';
     final items = _filter(s);
     return CustomScrollView(slivers: [
       SliverToBoxAdapter(
@@ -98,7 +99,7 @@ class _CatalogTabState extends State<CatalogTab> {
             padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
             scrollDirection: Axis.horizontal,
             children: [
-              for (final c in Catalog.categories)
+              for (final c in [Catalog.categories.first, ...s.shopCategories])
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: _Chip(tr(c.name), s.catCategory == c.id && s.catTag.isEmpty, () {

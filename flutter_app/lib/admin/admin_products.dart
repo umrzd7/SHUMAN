@@ -222,6 +222,8 @@ class _ProductEditorState extends State<ProductEditor> {
   bool _loading = false;
   bool _saving = false;
   bool _uploading = false;
+  int _uploadDone = 0, _uploadTotal = 0;
+  final _video = TextEditingController();
   bool _dirty = false;
   String? _error;
 
@@ -238,7 +240,7 @@ class _ProductEditorState extends State<ProductEditor> {
 
   @override
   void dispose() {
-    for (final c in [_name, _nameRu, _nameEn, _desc, _descRu, _descEn, _price, _old, _sort, _customSize, ..._stock.values]) {
+    for (final c in [_name, _nameRu, _nameEn, _desc, _descRu, _descEn, _price, _old, _sort, _customSize, _video, ..._stock.values]) {
       c.dispose();
     }
     super.dispose();
@@ -271,6 +273,7 @@ class _ProductEditorState extends State<ProductEditor> {
         _active = r['active'] != false;
         _image = '${r['image_url'] ?? ''}'.trim();
         _images = toList(r['images']);
+        _video.text = '${r['video_url'] ?? ''}';
         for (final v in (res[1] as List)) {
           final m = v as Map;
           _ctrl('${m['color']}|${m['size']}').text = '${asInt(m['stock'])}';
@@ -293,36 +296,53 @@ class _ProductEditorState extends State<ProductEditor> {
     if (!_dirty) setState(() => _dirty = true);
   }
 
-  /// main: true — акси асосӣ; false — ба галерея илова мешавад.
+  /// Якчанд аксро якбора интихоб мекунад. main: true — аввалин акси асосӣ мешавад (агар набошад),
+  /// боқимонда ба галерея; false — ҳама ба галерея.
   Future<void> _pickImage({bool main = true}) async {
-    final file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, maxHeight: 1600, imageQuality: 85);
-    if (file == null || !mounted) return;
-    setState(() => _uploading = true);
+    List<XFile> files;
     try {
-      final bytes = await file.readAsBytes();
-      if (bytes.length > 8 * 1024 * 1024) throw Exception('Акс аз 8 МБ калон аст');
-      final name = file.name.toLowerCase();
-      final ext = name.endsWith('.png') ? 'png' : (name.endsWith('.webp') ? 'webp' : 'jpg');
-      final path = '${DateTime.now().millisecondsSinceEpoch}-${slugify(_name.text)}.$ext';
-      await _db.storage.from('products').uploadBinary(path, bytes,
-          fileOptions: FileOptions(contentType: ext == 'jpg' ? 'image/jpeg' : 'image/$ext', upsert: true));
-      final url = _db.storage.from('products').getPublicUrl(path);
-      if (!mounted) return;
-      setState(() {
-        if (main) {
-          _image = url;
-        } else {
-          _images = [..._images, url];
-        }
-        _dirty = true;
-      });
-      toast(context, 'Акс бор шуд');
-    } catch (e) {
-      if (mounted) toast(context, adminError(e), error: true);
-    } finally {
-      if (mounted) setState(() => _uploading = false);
+      files = await ImagePicker().pickMultiImage(maxWidth: 1600, maxHeight: 1600, imageQuality: 85, limit: 10);
+    } catch (_) {
+      files = [];
     }
+    if (files.isEmpty || !mounted) return;
+    setState(() {
+      _uploading = true;
+      _uploadDone = 0;
+      _uploadTotal = files.length;
+    });
+    final urls = <String>[];
+    for (final file in files) {
+      try {
+        final bytes = await file.readAsBytes();
+        if (bytes.length > 8 * 1024 * 1024) throw Exception('Акс аз 8 МБ калон аст: ${file.name}');
+        final name = file.name.toLowerCase();
+        final ext = name.endsWith('.png') ? 'png' : (name.endsWith('.webp') ? 'webp' : 'jpg');
+        final path = '${DateTime.now().millisecondsSinceEpoch}-${urls.length}-${slugify(_name.text)}.$ext';
+        await _db.storage.from('products').uploadBinary(path, bytes,
+            fileOptions: FileOptions(contentType: ext == 'jpg' ? 'image/jpeg' : 'image/$ext', upsert: true));
+        urls.add(_db.storage.from('products').getPublicUrl(path));
+      } catch (e) {
+        if (mounted) toast(context, adminError(e), error: true);
+      }
+      if (mounted) setState(() => _uploadDone++);
+    }
+    if (!mounted) return;
+    setState(() {
+      _uploading = false;
+      if (urls.isNotEmpty) {
+        if (main && _image.isEmpty) {
+          _image = urls.removeAt(0);
+        } else if (main && urls.length == 1 && _images.isEmpty) {
+          _image = urls.removeAt(0); // як акс — ивази акси асосӣ
+        }
+        _images = [..._images, ...urls];
+        _dirty = true;
+      }
+    });
+    if (urls.isNotEmpty || _image.isNotEmpty) toast(context, 'Аксҳо бор шуданд ✓');
   }
+
 
   Future<void> _save() async {
     // санҷиши мустақим: майдонҳое, ки дар экран нестанд, аз ҷониби Form санҷида намешаванд
@@ -338,6 +358,11 @@ class _ProductEditorState extends State<ProductEditor> {
     }
     if (_colors.isEmpty || _sizes.isEmpty) {
       toast(context, 'Ақаллан як ранг ва як андоза интихоб кунед', error: true);
+      return;
+    }
+    final v = _video.text.trim();
+    if (v.isNotEmpty && !RegExp(r'^https?://\S+$').hasMatch(v)) {
+      toast(context, 'Пайванди видео бояд бо https:// сар шавад', error: true);
       return;
     }
     final old = int.tryParse(_old.text.trim()) ?? 0;
@@ -364,6 +389,7 @@ class _ProductEditorState extends State<ProductEditor> {
       'tags': _tags,
       'image_url': _image,
       'images': _images,
+      'video_url': _video.text.trim(),
       'active': _active,
       'sort': int.tryParse(_sort.text.trim()) ?? 100,
       'updated_at': DateTime.now().toUtc().toIso8601String(),
@@ -464,6 +490,9 @@ class _ProductEditorState extends State<ProductEditor> {
                   AdminSection('Рангҳо', [_colorChips()]),
                   AdminSection('Андозаҳо', [_sizeChips()]),
                   AdminSection('Анбор', sub: 'Чанд дона аз ҳар ранг ва андоза ҳаст. 0 — «тамом шуд».', [_stockGrid()]),
+                  AdminSection('Видео', sub: 'Пайванди видеои ҳамин маҳсулот дар Instagram, TikTok ё YouTube — харидор онро мебинад.', [
+                    AdminField(_video, 'Пайванди видео', icon: Icons.play_circle_outline, hint: 'https://www.instagram.com/reel/…'),
+                  ]),
                   AdminSection('Тасвир', [
                     AdminField(_desc, 'Тасвир (тоҷикӣ)', multiline: true),
                     AdminField(_descRu, 'Описание (русский)', multiline: true),
@@ -524,8 +553,10 @@ class _ProductEditorState extends State<ProductEditor> {
           Text(_image.isEmpty ? 'Акс нест — расми пешфарз нишон дода мешавад' : 'Акси худатон',
               style: const TextStyle(color: C.sub, fontSize: 12)),
           const SizedBox(height: 10),
-          GhostButton(_uploading ? 'Бор шуда истодааст…' : 'Интихоби акс', _uploading ? null : _pickImage,
-              icon: Icons.photo_library_outlined),
+          GhostButton(_uploading ? 'Бор мешавад $_uploadDone / $_uploadTotal…' : 'Интихоби аксҳо',
+              _uploading ? null : () => _pickImage(), icon: Icons.photo_library_outlined),
+          const SizedBox(height: 4),
+          const Text('Якчанд аксро якбора интихоб кардан мумкин аст', style: TextStyle(color: C.muted, fontSize: 11)),
           if (_image.isNotEmpty)
             TextButton(
               onPressed: () => setState(() {

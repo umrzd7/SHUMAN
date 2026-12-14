@@ -18,7 +18,8 @@ List<String> toList(dynamic v) {
 
 class Category {
   final String id, name;
-  const Category(this.id, this.name);
+  final bool active; // админ метавонад категорияро пинҳон кунад
+  const Category(this.id, this.name, [this.active = true]);
 }
 
 class ColorInfo {
@@ -47,6 +48,25 @@ class Catalog {
     defaultSettings = Map<String, dynamic>.from(j['settings'] as Map);
   }
 
+  /// Категорияҳо аз сервер (ҷадвали categories). «Ҳама» ҳамеша аввал.
+  static void setCategories(List<Map<String, dynamic>> rows) {
+    final list = <Category>[];
+    for (final r in rows) {
+      final id = '${r['id'] ?? ''}'.trim();
+      final name = '${r['name'] ?? ''}'.trim();
+      if (id.isEmpty || name.isEmpty || id == 'all') continue;
+      I18n.register(name, '${r['name_ru'] ?? ''}', '${r['name_en'] ?? ''}');
+      list.add(Category(id, name, r['active'] != false));
+    }
+    if (list.isEmpty) return;
+    final all = categories.firstWhere((c) => c.id == 'all', orElse: () => const Category('all', 'Ҳама'));
+    categories = [all, ...list];
+  }
+
+  /// Категорияи номаълум (мас., админ онро хомӯш кард ва сервер онро намедиҳад) — пинҳон.
+  static bool categoryActive(String id) =>
+      categories.length <= 1 || categories.firstWhere((c) => c.id == id, orElse: () => Category(id, id, false)).active;
+
   static String colorName(String c) => tr(colors[c]?.name ?? c);
   static String categoryName(String id) =>
       tr(categories.firstWhere((c) => c.id == id, orElse: () => Category(id, id)).name);
@@ -54,6 +74,7 @@ class Catalog {
 
 class Product {
   final String id, name, category, garment, desc, imageUrl;
+  final String videoUrl; // пайванди видео (Instagram, TikTok, YouTube)
   final int price;
   final int? oldPrice;
   final List<String> colors, sizes, tags, images;
@@ -71,6 +92,7 @@ class Product {
     required this.tags,
     required this.desc,
     required this.imageUrl,
+    this.videoUrl = '',
     required this.images,
     required this.sort,
   });
@@ -81,7 +103,6 @@ class Product {
     final id = '${r['id'] ?? ''}'.trim();
     final name = '${r['name'] ?? ''}'.trim();
     if (id.isEmpty || name.isEmpty) return null;
-    final cats = Catalog.categories.map((c) => c.id).where((c) => c != 'all').toSet();
     final colors = toList(r['colors']).where(Catalog.colors.containsKey).toList();
     final old = asInt(r['old_price']);
     final desc = '${r['description'] ?? r['desc'] ?? ''}';
@@ -90,7 +111,7 @@ class Product {
     return Product(
       id: id,
       name: name,
-      category: cats.contains(r['category']) ? r['category'] as String : 'tshirts',
+      category: '${r['category'] ?? ''}'.trim().isEmpty ? 'tshirts' : '${r['category']}'.trim(),
       garment: _garments.contains(r['garment']) ? r['garment'] as String : 'tshirt',
       price: asInt(r['price']).clamp(0, 1 << 30),
       oldPrice: old > 0 ? old : null,
@@ -99,6 +120,7 @@ class Product {
       tags: toList(r['tags']).where((t) => const {'new', 'hit', 'sale'}.contains(t)).toList(),
       desc: desc,
       imageUrl: '${r['image_url'] ?? ''}'.trim(),
+      videoUrl: '${r['video_url'] ?? ''}'.trim(),
       images: toList(r['images']),
       sort: asInt(r['sort'], 100),
     );

@@ -9,6 +9,7 @@ import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'admin_banners.dart';
+import 'admin_categories.dart';
 import 'admin_chats.dart';
 import 'admin_customers.dart';
 import 'admin_delivery.dart';
@@ -264,6 +265,7 @@ class _AdminHomeState extends State<AdminHome> {
       (Icons.receipt_long_outlined, 'Фармоишҳо', 'Ҳолат, пардохт, занг', const AdminOrders(), newOrders),
       (Icons.checkroom, 'Маҳсулот', 'Илова, таҳрир, нарх, акс', const AdminProducts(), 0),
       (Icons.inventory_2_outlined, 'Анбор', 'Миқдори ҳар ранг ва андоза', const AdminStock(), 0),
+      (Icons.category_outlined, 'Категорияҳо', 'Хомӯш кардан, ном, тартиб', const AdminCategories(), 0),
       (Icons.chat_bubble_outline_rounded, 'Чатҳо', 'Паёмҳои мизоҷон', const AdminChats(), _unreadChats),
       (Icons.people_outline, 'Мизоҷон', 'Рӯйхат, фармоишҳо, тамос', const AdminCustomers(), 0),
       (Icons.local_offer_outlined, 'Рамзҳои тахфиф', 'Сохтан, мӯҳлат, ҳудуд', const AdminPromos(), 0),

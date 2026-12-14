@@ -27,6 +27,30 @@ class HomeTab extends StatelessWidget {
         SliverToBoxAdapter(child: _Header()),
         SliverToBoxAdapter(child: FadeIn(child: _Hero(slides: _slides(s)))),
         SliverToBoxAdapter(child: FadeIn(index: 1, child: _Categories())),
+        if (s.products.isEmpty)
+          SliverToBoxAdapter(
+            child: FadeIn(
+              index: 2,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 24, 18, 0),
+                child: CardBox(
+                  padding: const EdgeInsets.all(22),
+                  child: Column(children: [
+                    const Icon(Icons.checkroom, color: C.primary, size: 40),
+                    const SizedBox(height: 10),
+                    T('Коллексияи нав ба зудӣ', style: serifStyle(26), align: TextAlign.center),
+                    const SizedBox(height: 6),
+                    T('Ҳоло маҳсулот омода мешавад. Савол дошта бошед — ба мо нависед.',
+                        style: const TextStyle(color: C.sub), align: TextAlign.center),
+                    const SizedBox(height: 14),
+                    GhostButton('Чат бо SHUMAN', () => Navigator.pushNamed(context, '/chat'),
+                        icon: Icons.chat_bubble_outline_rounded),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        if (s.products.isNotEmpty) ...[
         SliverToBoxAdapter(
           child: SectionHeader('Навигариҳо',
               sub: 'Коллексияи охирин', action: 'Ҳама', onAction: () => s.openCategory('all', 'new')),
@@ -49,6 +73,7 @@ class HomeTab extends StatelessWidget {
               sub: 'Интихоби харидорони мо', action: 'Ҳама', onAction: () => s.openCategory('all', 'hit')),
         ),
         ProductGrid(hits.isEmpty ? s.products.take(8).toList() : hits),
+        ],
         SliverToBoxAdapter(child: _Perks()),
         SliverToBoxAdapter(child: _Footer(s)),
         const SliverToBoxAdapter(child: SizedBox(height: 110)),
@@ -260,7 +285,7 @@ class _HeroState extends State<_Hero> {
     final slides = widget.slides;
     return Column(children: [
       SizedBox(
-        height: 228,
+        height: 236,
         child: PageView.builder(
           controller: _pc,
           itemCount: slides.length,
@@ -311,7 +336,14 @@ class _HeroState extends State<_Hero> {
           ),
           child: Row(children: [
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center,
+              // ҳамаи матн ва тугма ҳамеша дар баннер ҷой мегиранд: агар ҷой нарасад — нарм хурд мешаванд
+              child: LayoutBuilder(
+                builder: (context, box) => FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: SizedBox(
+                    width: box.maxWidth,
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min,
                   children: [
                 if (s.badge.isNotEmpty)
                   Container(
@@ -329,7 +361,7 @@ class _HeroState extends State<_Hero> {
                     ),
                   ),
                 const SizedBox(height: 10),
-                Text(tr(s.title), maxLines: 3, overflow: TextOverflow.ellipsis, style: serifStyle(28, height: 1.05)),
+                Text(tr(s.title), maxLines: 3, style: serifStyle(28, height: 1.05)),
                 const SizedBox(height: 6),
                 Text(tr(s.sub),
                     maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: C.sub)),
@@ -345,6 +377,9 @@ class _HeroState extends State<_Hero> {
                   ]),
                 ),
               ]),
+                  ),
+                ),
+              ),
             ),
             if (img != null) ...[
               const SizedBox(width: 12),
@@ -365,7 +400,8 @@ class _Categories extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<Store>();
-    final cats = Catalog.categories.where((c) => c.id != 'all').toList();
+    final cats = s.shopCategories;
+    if (cats.isEmpty) return const SizedBox(height: 8);
     return SizedBox(
       height: 112,
       child: ListView.separated(

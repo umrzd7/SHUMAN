@@ -206,6 +206,10 @@ class _ProductScreenState extends State<ProductScreen> {
                     : _stockHint(stock, p),
               ),
             ),
+            if (p.videoUrl.startsWith('http')) ...[
+              const SizedBox(height: 16),
+              _VideoButton(p.videoUrl),
+            ],
             if (p.desc.isNotEmpty) ...[
               const SizedBox(height: 18),
               T('Тавсиф', style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -479,6 +483,56 @@ class _FullScreenState extends State<_FullScreen> {
           ),
         ),
       ]),
+    );
+  }
+}
+
+
+/// Тугмаи «Видеоро тамошо кунед» — видеои маҳсулот дар Instagram / TikTok / YouTube.
+class _VideoButton extends StatelessWidget {
+  final String url;
+  const _VideoButton(this.url);
+
+  String get _source {
+    final u = url.toLowerCase();
+    if (u.contains('instagram')) return 'Instagram';
+    if (u.contains('tiktok')) return 'TikTok';
+    if (u.contains('youtu')) return 'YouTube';
+    return '';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Pressable(
+      scale: 0.98,
+      onTap: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+      child: Sheen(
+        radius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [Color(0xFF2E1F10), Color(0xFF6E472B)]),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: C.borderFocus),
+          ),
+          child: Row(children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: const BoxDecoration(color: C.primary, shape: BoxShape.circle),
+              child: const Icon(Icons.play_arrow_rounded, color: C.onPrimary, size: 30),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                T('Видеоро тамошо кунед', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                if (_source.isNotEmpty) Text(_source, style: const TextStyle(color: C.sub, fontSize: 12)),
+              ]),
+            ),
+            const Icon(Icons.open_in_new_rounded, color: C.primary, size: 20),
+          ]),
+        ),
+      ),
     );
   }
 }

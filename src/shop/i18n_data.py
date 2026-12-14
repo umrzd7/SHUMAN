@@ -1006,6 +1006,11 @@ for _k, _v in {
     "Футболка, курта, худи, свитер, куртка": ("Футболки, рубашки, худи, свитеры, куртки", "T-shirts, shirts, hoodies, sweaters, jackets"),
     "Ҷавоби нав аз SHUMAN — чатро кушоед": ("Новый ответ от SHUMAN — откройте чат", "New reply from SHUMAN — open the chat"),
     "Либоси мардона · Душанбе": ("Мужская одежда · Душанбе", "Menswear · Dushanbe"),
+    "маҳсулот": ("товаров", "items"),
+    "Коллексияи нав ба зудӣ": ("Новая коллекция скоро", "New collection coming soon"),
+    "Ҳоло маҳсулот омода мешавад. Савол дошта бошед — ба мо нависед.": (
+        "Товары скоро появятся. Есть вопрос — напишите нам.", "Products are on the way. Questions? Write to us."),
+    "Видеоро тамошо кунед": ("Смотреть видео", "Watch the video"),
     "Сайт": ("Сайт", "Website"),
     "Ҳоло дар барномаи Windows ё версияи пешина": ("Пока в приложении для Windows или прежней версии",
                                                   "For now in the Windows app or the previous version"),

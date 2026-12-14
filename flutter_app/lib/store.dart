@@ -89,7 +89,9 @@ class Store extends ChangeNotifier {
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
     I18n.setLang(_prefs.getString('lang') ?? 'tg');
-    _applyProducts(_cachedList('cache.products') ?? Catalog.defaultProducts);
+    final cats = _cachedList('cache.categories');
+    if (cats != null) Catalog.setCategories(cats);
+    _applyProducts(_cachedList('cache.products') ?? const []); // маҳсулоти намуна нишон дода намешавад
     _applyZones(_cachedList('cache.zones') ?? Catalog.defaultZones);
     settings = {...Catalog.defaultSettings, ...?_cachedMap('cache.settings')};
     banners = _cachedList('cache.banners') ?? [];
@@ -144,9 +146,15 @@ class Store extends ChangeNotifier {
     }
   }
 
+  /// Сервер — манбаи ҳақиқат: агар маҳсулот нест карда шуда бошад, аз барнома ҳам нест мешавад.
+  /// Маҳсулоти категорияи хомӯшкарда ба мизоҷ нишон дода намешавад.
   void _applyProducts(List<Map<String, dynamic>> rows) {
-    final list = rows.map(Product.fromRow).whereType<Product>().toList()..sort((a, b) => a.sort.compareTo(b.sort));
-    if (list.isEmpty) return;
+    final list = rows
+        .map(Product.fromRow)
+        .whereType<Product>()
+        .where((p) => Catalog.categoryActive(p.category))
+        .toList()
+      ..sort((a, b) => a.sort.compareTo(b.sort));
     products = list;
     byId = {for (final p in list) p.id: p};
   }
@@ -171,14 +179,17 @@ class Store extends ChangeNotifier {
             .order('priority')
             .order('created_at', ascending: false)
             .limit(20),
+        db.from('categories').select('id,name,name_ru,name_en,active,sort').order('sort'),
       ]);
+      if (results[4].isNotEmpty) {
+        Catalog.setCategories(results[4]);
+        await _prefs.setString('cache.categories', jsonEncode(results[4]));
+      }
       final s = {for (final r in results[0]) '${r['key']}': r['value']};
       settings = {...Catalog.defaultSettings, ...s};
       await _prefs.setString('cache.settings', jsonEncode(settings));
-      if (results[1].isNotEmpty) {
-        _applyProducts(results[1]);
-        await _prefs.setString('cache.products', jsonEncode(results[1]));
-      }
+      _applyProducts(results[1]);
+      await _prefs.setString('cache.products', jsonEncode(results[1]));
       if (results[2].isNotEmpty) {
         _applyZones(results[2]);
         await _prefs.setString('cache.zones', jsonEncode(results[2]));
@@ -197,6 +208,11 @@ class Store extends ChangeNotifier {
       debugPrint('sync: $e');
     }
   }
+
+  /// Категорияҳое, ки ба мизоҷ нишон дода мешаванд: фаъол ва ақаллан бо як маҳсулот.
+  List<Category> get shopCategories => Catalog.categories
+      .where((c) => c.id != 'all' && c.active && products.any((p) => p.category == c.id))
+      .toList();
 
   String setting(String k) => '${settings[k] ?? ''}'.trim();
 

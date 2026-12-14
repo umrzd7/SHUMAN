@@ -84,6 +84,14 @@ class ShumanApp extends StatelessWidget {
       theme: appTheme(),
       themeMode: ThemeMode.dark,
       home: const SplashGate(child: Shell()),
+      // ҳарфҳои хеле калони телефон тарҳро намешикананд (то 1.2×)
+      builder: (context, child) {
+        final mq = MediaQuery.of(context);
+        return MediaQuery(
+          data: mq.copyWith(textScaler: mq.textScaler.clamp(minScaleFactor: 0.9, maxScaleFactor: 1.2)),
+          child: child!,
+        );
+      },
       // пайвандҳои беруна (масалан, бозгашт аз Google) — ба саҳифаи асосӣ, на хато
       onUnknownRoute: (s) => PageRouteBuilder(opaque: false, settings: s, pageBuilder: (_, __, ___) => const _CloseSelf()),
       onGenerateRoute: (s) {
