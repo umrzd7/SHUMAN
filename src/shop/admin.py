@@ -9,7 +9,7 @@ from . import banners as bn
 from .data import CATEGORIES, COLOR_INFO, DEFAULT_PRODUCTS, GARMENTS, TAGS, image_for
 from .state import order_text
 from .sync import CUSTOMER_STEPS, NEXT_STATUSES, ORDER_STATUSES, STEP_OF, status_label
-from .theme import (EASE, SERIF, C, card, chip, danger_button, field, ghost_button, hairline, label, money,
+from .theme import (EASE, FAST, SERIF, C, card, chip, danger_button, field, ghost_button, hairline, label, money,
                     primary_button, serif, shadow, text, title)
 
 def app_icon(IC, name):

@@ -325,15 +325,21 @@ class _ProductEditorState extends State<ProductEditor> {
   }
 
   Future<void> _save() async {
-    if (!(_form.currentState?.validate() ?? false)) {
-      toast(context, 'Майдонҳои сурхро санҷед', error: true);
+    // санҷиши мустақим: майдонҳое, ки дар экран нестанд, аз ҷониби Form санҷида намешаванд
+    _form.currentState?.validate();
+    if (_name.text.trim().length < 2) {
+      toast(context, 'Номи маҳсулотро нависед', error: true);
+      return;
+    }
+    final price = int.tryParse(_price.text.trim()) ?? 0;
+    if (price <= 0 || price > 1000000) {
+      toast(context, 'Нархро дуруст нависед (1 – 1 000 000 смн)', error: true);
       return;
     }
     if (_colors.isEmpty || _sizes.isEmpty) {
       toast(context, 'Ақаллан як ранг ва як андоза интихоб кунед', error: true);
       return;
     }
-    final price = int.parse(_price.text.trim());
     final old = int.tryParse(_old.text.trim()) ?? 0;
     if (old > 0 && old <= price) {
       toast(context, 'Нархи кӯҳна бояд аз нархи нав калон бошад', error: true);

@@ -34,6 +34,10 @@ def manifest(s):
     s = re.sub(r'android:label="[^"]*"', 'android:label="SHUMAN"', s, count=1)
     # Нусхаи эҳтиётии Android калидҳои рамзгузориро барқарор намекунад → пас аз барқарорсозии телефон
     # анбори рамзгузоришуда вайрон мешуд. Нусхаи эҳтиётиро хомӯш мекунем (сессия аз нав ворид шуда мешавад).
+    # пайванди tj.shuman.app://login-callback-ро Supabase (app_links) мегирад; Flutter набояд онро ҳамчун
+    # номи саҳифа кушояд (вагарна «Null check operator» дар _onUnknownRoute)
+    if "flutter_deeplinking_enabled" not in s:
+        s = s.replace("</activity>", '    <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>\n        </activity>', 1)
     if "android:allowBackup" not in s:
         s = s.replace("<application", '<application\n        android:allowBackup="false"\n        android:fullBackupContent="false"', 1)
     if "login-callback" not in s:

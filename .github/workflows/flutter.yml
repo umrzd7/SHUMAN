@@ -58,12 +58,12 @@ jobs:
             echo "::warning::ANDROID_KEYSTORE_BASE64 нест — APK бо калиди муваққатӣ имзо мешавад."
           fi
       - name: flutter build apk
-        # як APK барои ҳамаи телефонҳои Android (arm64 + arm32); x86 (эмулятор) лозим нест — андоза хурдтар
+        # як APK барои ҳамаи телефонҳои Android (arm64 + arm32). Бе obfuscate — то хатогиҳо дар журнал хонда шаванд
         run: >
           flutter build apk --release
           --target-platform android-arm,android-arm64
-          --obfuscate --split-debug-info=build/symbols
           --build-number ${{ github.run_number }} --build-name 3.1.${{ github.run_number }}
+          --dart-define=APP_VERSION=3.1.${{ github.run_number }}
       - name: Ном гузоштан
         run: |
           rm -f android/app/upload.jks android/key.properties
@@ -102,7 +102,7 @@ jobs:
       - name: Иконка
         run: dart run flutter_launcher_icons -f flutter_launcher_icons_windows.yaml
       - name: flutter build windows
-        run: flutter build windows --release --build-number ${{ github.run_number }} --build-name 3.1.${{ github.run_number }}
+        run: flutter build windows --release --build-number ${{ github.run_number }} --build-name 3.1.${{ github.run_number }} --dart-define=APP_VERSION=3.1.${{ github.run_number }}
       - name: Бастабандӣ
         shell: pwsh
         run: |

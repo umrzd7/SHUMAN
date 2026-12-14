@@ -84,6 +84,8 @@ class ShumanApp extends StatelessWidget {
       theme: appTheme(),
       themeMode: ThemeMode.dark,
       home: const SplashGate(child: Shell()),
+      // пайвандҳои беруна (масалан, бозгашт аз Google) — ба саҳифаи асосӣ, на хато
+      onUnknownRoute: (s) => PageRouteBuilder(opaque: false, settings: s, pageBuilder: (_, __, ___) => const _CloseSelf()),
       onGenerateRoute: (s) {
         Widget? page;
         switch (s.name) {
@@ -111,4 +113,26 @@ class ShumanApp extends StatelessWidget {
       },
     );
   }
+}
+
+
+/// Саҳифаи номаълум (масалан, пайванди бозгашт) — фавран баста мешавад, корбар ҳеҷ чиз намебинад.
+class _CloseSelf extends StatefulWidget {
+  const _CloseSelf();
+
+  @override
+  State<_CloseSelf> createState() => _CloseSelfState();
+}
+
+class _CloseSelfState extends State<_CloseSelf> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }

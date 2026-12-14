@@ -204,6 +204,11 @@ class _PromoFormState extends State<_PromoForm> {
 
   Future<void> _save() async {
     if (!(_form.currentState?.validate() ?? false)) return;
+    final value = int.tryParse(_value.text.trim()) ?? 0;
+    if (value <= 0 || (_kind == 'percent' && value > 90)) {
+      toast(context, 'Тахфифро дуруст нависед', error: true);
+      return;
+    }
     if (_start != null && _end != null && !_end!.isAfter(_start!)) {
       toast(context, 'Санаи анҷом бояд пас аз санаи оғоз бошад', error: true);
       return;
@@ -211,7 +216,7 @@ class _PromoFormState extends State<_PromoForm> {
     setState(() => _busy = true);
     final row = <String, dynamic>{
       'kind': _kind,
-      'value': int.parse(_value.text.trim()),
+      'value': value,
       'min_total': int.tryParse(_min.text.trim()) ?? 0,
       'max_uses': int.tryParse(_max.text.trim()),
       'starts_at': _start?.toUtc().toIso8601String(),

@@ -6,5 +6,5 @@ class AppConfig {
   static const brand = 'SHUMAN';
   static const currency = 'смн';
   static const maxQty = 5;
-  static const version = '3.1.0';
+  static const version = String.fromEnvironment('APP_VERSION', defaultValue: '3.1.0'); // CI: --dart-define
 }
