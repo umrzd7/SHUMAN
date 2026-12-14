@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../banner_kit.dart';
+import '../fx.dart';
 import '../i18n.dart';
 import '../models.dart';
 import '../store.dart';
@@ -298,7 +299,10 @@ class _HeroState extends State<_Hero> {
       child: Pressable(
         scale: 0.98,
         onTap: s.onTap,
-        child: Container(
+        child: Sheen(
+          radius: BorderRadius.circular(14),
+          every: const Duration(seconds: 5),
+          child: Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             gradient: LinearGradient(colors: g, begin: Alignment.topLeft, end: Alignment.bottomRight),
@@ -350,6 +354,7 @@ class _HeroState extends State<_Hero> {
               ),
             ],
           ]),
+        ),
         ),
       ),
     );

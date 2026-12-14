@@ -1,8 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config.dart';
+import '../fx.dart';
 import '../i18n.dart';
 import '../models.dart';
 import '../store.dart';
@@ -23,6 +27,8 @@ class _ProductScreenState extends State<ProductScreen> {
   int _qty = 1;
   bool _added = false;
   bool _sizeHint = false;
+  int _shake = 0; // ҳар бор, ки андоза интихоб нашудааст — андозаҳо меларзанд
+  final _imgKey = GlobalKey();
 
   @override
   void initState() {
@@ -77,6 +83,7 @@ class _ProductScreenState extends State<ProductScreen> {
               borderRadius: BorderRadius.circular(14),
               child: SizedBox(
                 height: (w * 0.95).clamp(300, 460).toDouble(),
+                key: _imgKey,
                 child: _Gallery(
                   key: ValueKey(_color),
                   heroTag: 'img-${p.id}',
@@ -139,7 +146,15 @@ class _ProductScreenState extends State<ProductScreen> {
               ),
             ]),
             const SizedBox(height: 4),
-            Wrap(spacing: 8, runSpacing: 8, children: [
+            TweenAnimationBuilder<double>(
+              key: ValueKey('shake$_shake'),
+              tween: Tween(begin: _shake == 0 ? 1 : 0, end: 1),
+              duration: const Duration(milliseconds: 520),
+              builder: (_, v, child) => Transform.translate(
+                offset: Offset(math.sin(v * math.pi * 6) * 10 * (1 - v), 0),
+                child: child,
+              ),
+              child: Wrap(spacing: 8, runSpacing: 8, children: [
               for (final z in p.sizes)
                 GestureDetector(
                   onTap: soldOut(z)
@@ -181,6 +196,7 @@ class _ProductScreenState extends State<ProductScreen> {
                   ),
                 ),
             ]),
+            ),
             AnimatedSize(
               duration: normal,
               child: Padding(
@@ -250,11 +266,15 @@ class _ProductScreenState extends State<ProductScreen> {
             Expanded(
               child: AnimatedSwitcher(
                 duration: normal,
-                child: PrimaryButton(
-                  _added ? 'Илова шуд' : 'Ба сабад',
-                  () => _add(context, p),
+                transitionBuilder: (c, a) => ScaleTransition(scale: Tween(begin: 0.85, end: 1.0).animate(a), child: FadeTransition(opacity: a, child: c)),
+                child: Sheen(
                   key: ValueKey(_added),
-                  icon: _added ? Icons.check_rounded : Icons.shopping_bag_outlined,
+                  radius: BorderRadius.circular(8),
+                  child: PrimaryButton(
+                    _added ? 'Илова шуд' : 'Ба сабад',
+                    () => _add(context, p),
+                    icon: _added ? Icons.check_rounded : Icons.shopping_bag_outlined,
+                  ),
                 ),
               ),
             ),
@@ -291,7 +311,11 @@ class _ProductScreenState extends State<ProductScreen> {
   Future<void> _add(BuildContext context, Product p, {bool buy = false}) async {
     final s = context.read<Store>();
     if (_size == null) {
-      setState(() => _sizeHint = true);
+      setState(() {
+        _sizeHint = true;
+        _shake++;
+      });
+      HapticFeedback.heavyImpact();
       toast(context, 'Аввал андозаро интихоб кунед', error: true);
       return;
     }
@@ -309,6 +333,7 @@ class _ProductScreenState extends State<ProductScreen> {
       return;
     }
     setState(() => _added = true);
+    flyToCart(context, _imgKey, p.image(_color));
     await Future.delayed(const Duration(milliseconds: 1400));
     if (mounted) setState(() => _added = false);
   }

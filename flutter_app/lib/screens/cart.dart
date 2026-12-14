@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../config.dart';
+import '../fx.dart';
 import '../i18n.dart';
 import '../models.dart';
 import '../store.dart';
@@ -141,7 +142,10 @@ class _CartTabState extends State<CartTab> {
       T('Ҳадди аксар 5 дона аз ҳар маҳсулот. Нархи ниҳоиро сервер ҳангоми фармоиш тасдиқ мекунад.',
           style: const TextStyle(fontSize: 12, color: C.sub)),
       const SizedBox(height: 14),
-      PrimaryButton('Расмиятдарории фармоиш', () => goCheckout(context), icon: Icons.arrow_forward_rounded),
+      Sheen(
+        radius: BorderRadius.circular(8),
+        child: PrimaryButton('Расмиятдарории фармоиш', () => goCheckout(context), icon: Icons.arrow_forward_rounded),
+      ),
     ]);
   }
 
@@ -433,7 +437,9 @@ class SuccessScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
+      body: Stack(children: [
+        const Positioned.fill(child: Confetti()),
+        SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -445,7 +451,12 @@ class SuccessScreen extends StatelessWidget {
               child: Container(
                 width: 120,
                 height: 120,
-                decoration: const BoxDecoration(color: C.primarySoft, shape: BoxShape.circle),
+                decoration: BoxDecoration(
+                  color: C.primarySoft,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: C.primary, width: 1.5),
+                  boxShadow: [BoxShadow(color: C.primary.withValues(alpha: 0.35), blurRadius: 40, spreadRadius: 2)],
+                ),
                 child: const Icon(Icons.check_rounded, size: 64, color: C.primary),
               ),
             ),
@@ -472,7 +483,8 @@ class SuccessScreen extends StatelessWidget {
             }),
           ]),
         ),
-      ),
+        ),
+      ]),
     );
   }
 }

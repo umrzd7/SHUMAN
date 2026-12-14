@@ -1,6 +1,9 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../fx.dart';
 import '../i18n.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -117,23 +120,61 @@ class _NavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final count = context.select<Store, int>((s) => s.cartCount);
+    // «шиша»: мундариҷа аз паси навбар хира намоён аст; нишондиҳандаи биринҷӣ ба таби фаъол мелағжад
     return SafeArea(
       top: false,
       child: Container(
         margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
         height: 72,
         decoration: BoxDecoration(
-          color: C.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: C.border),
-          boxShadow: const [BoxShadow(color: C.shadow, blurRadius: 18, offset: Offset(0, 6))],
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 24, offset: Offset(0, 8))],
         ),
-        child: Row(children: [
-          for (var i = 0; i < _items.length; i++)
-            Expanded(
-              child: i == 2 ? _cartButton(count) : _item(i),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: Container(
+              decoration: BoxDecoration(
+                color: C.surface.withValues(alpha: 0.82),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: C.border),
+              ),
+              child: Stack(children: [
+                if (tab != 2)
+                  AnimatedAlign(
+                    duration: const Duration(milliseconds: 380),
+                    curve: Curves.easeOutBack,
+                    alignment: Alignment(-1 + 2 * tab / (_items.length - 1), 0),
+                    child: FractionallySizedBox(
+                      widthFactor: 1 / _items.length,
+                      child: Center(
+                        child: Container(
+                          width: 58,
+                          height: 54,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [C.primary.withValues(alpha: 0.22), C.accentSoft.withValues(alpha: 0.4)],
+                            ),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: C.borderFocus),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                Row(children: [
+                  for (var i = 0; i < _items.length; i++)
+                    Expanded(
+                      child: i == 2 ? _cartButton(count) : _item(i),
+                    ),
+                ]),
+              ]),
             ),
-        ]),
+          ),
+        ),
       ),
     );
   }
@@ -161,6 +202,7 @@ class _NavBar extends StatelessWidget {
             backgroundColor: C.text,
             textColor: C.onPrimary,
             child: Container(
+              key: cartTargetKey,
               width: 56,
               height: 56,
               decoration: BoxDecoration(
@@ -172,7 +214,12 @@ class _NavBar extends StatelessWidget {
               child: Container(
                 width: 46,
                 height: 46,
-                decoration: BoxDecoration(color: C.primary, borderRadius: BorderRadius.circular(12)),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                      begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFD9B57A), C.primary, C.primary2]),
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: [BoxShadow(color: C.primary.withValues(alpha: 0.35), blurRadius: 12, offset: const Offset(0, 3))],
+                ),
                 child: const Icon(Icons.shopping_bag_outlined, color: C.onPrimary, size: 23),
               ),
             ),
@@ -189,11 +236,8 @@ class _NavBar extends StatelessWidget {
       onTap: () => onTap(i),
       behavior: HitTestBehavior.opaque,
       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        AnimatedContainer(
-          duration: normal,
-          curve: ease,
+        Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-          decoration: BoxDecoration(color: on ? C.accentSoft : Colors.transparent, borderRadius: BorderRadius.circular(12)),
           child: AnimatedScale(
             scale: on ? 1.08 : 1,
             duration: normal,

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config.dart';
+import '../fx.dart';
 import '../i18n.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -152,8 +153,11 @@ class _LoginScreenState extends State<LoginScreen> {
       });
     }
     return Scaffold(
-      appBar: AppBar(title: T('Ҳисоб')),
-      body: ListView(padding: const EdgeInsets.fromLTRB(22, 8, 22, 30), children: [
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(title: T('Ҳисоб'), backgroundColor: Colors.transparent),
+      body: AuroraBackground(
+        child: SafeArea(
+        child: ListView(padding: const EdgeInsets.fromLTRB(22, 8, 22, 30), children: [
         Center(
           child: Container(
             width: 88,
@@ -301,6 +305,8 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ],
       ]),
+        ),
+      ),
     );
   }
 }

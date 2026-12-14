@@ -280,7 +280,12 @@ class ProductCard extends StatelessWidget {
       child: SizedBox(
         width: width,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-          ClipRRect(
+          DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 14, offset: Offset(0, 6))],
+            ),
+            child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
             child: SizedBox(
               height: imageHeight,
@@ -290,6 +295,7 @@ class ProductCard extends StatelessWidget {
                 Positioned(right: 8, top: 8, child: FavButton(p.id, size: 34)),
               ]),
             ),
+          ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 10, 4, 4),
@@ -357,6 +363,21 @@ class SectionHeader extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               T(title, style: serifStyle(24)),
+              // хати биринҷӣ зери сарлавҳа ҳангоми пайдо шудан дароз мешавад
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 900),
+                curve: Curves.easeOutCubic,
+                builder: (_, v, __) => Container(
+                  margin: const EdgeInsets.only(top: 3, bottom: 4),
+                  width: 34 * v,
+                  height: 2,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(colors: [C.primary, Color(0x00C29B61)]),
+                    borderRadius: BorderRadius.circular(1),
+                  ),
+                ),
+              ),
               if (sub != null) T(sub!, style: const TextStyle(fontSize: 12, color: C.sub)),
             ]),
           ),
