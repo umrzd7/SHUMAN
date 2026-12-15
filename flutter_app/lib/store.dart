@@ -34,6 +34,16 @@ class Store extends ChangeNotifier {
   List<Map<String, dynamic>> banners = [];
   final Map<String, Map<String, int>> _stock = {};
 
+  /// Ҳамагӣ чанд дона аз ҳар маҳсулот дар анбор (барои «Тамом шуд» дар кортҳо).
+  Map<String, int> stockTotal = {};
+
+  /// Аввалин боркунӣ аз сервер анҷом ёфт / нашуд (барои скелет ва «интернет нест»).
+  bool synced = false;
+  bool syncFailed = false;
+
+  /// Маҳсулот пурра тамом шуд (агар маълумоти анбор ҳаст).
+  bool soldOut(String pid) => stockTotal.isNotEmpty && (stockTotal[pid] ?? 0) <= 0;
+
   List<CartItem> cart = [];
   List<String> favs = [];
   String promo = '';
@@ -91,6 +101,7 @@ class Store extends ChangeNotifier {
     I18n.setLang(_prefs.getString('lang') ?? 'tg');
     final cats = _cachedList('cache.categories');
     if (cats != null) Catalog.setCategories(cats);
+    stockTotal = _cachedMap('cache.stock')?.map((k, v) => MapEntry(k, asInt(v))) ?? {};
     _applyProducts(_cachedList('cache.products') ?? const []); // маҳсулоти намуна нишон дода намешавад
     _applyZones(_cachedList('cache.zones') ?? Catalog.defaultZones);
     settings = {...Catalog.defaultSettings, ...?_cachedMap('cache.settings')};
@@ -155,7 +166,9 @@ class Store extends ChangeNotifier {
         .where((p) => Catalog.categoryActive(p.category))
         .toList()
       ..sort((a, b) => a.sort.compareTo(b.sort));
-    products = list;
+    // тамомшудаҳо дар охир (тартиби дигар ҳамон мемонад)
+    final avail = list.where((p) => !soldOut(p.id)).toList();
+    products = [...avail, ...list.where((p) => soldOut(p.id))];
     byId = {for (final p in list) p.id: p};
   }
 
@@ -180,7 +193,15 @@ class Store extends ChangeNotifier {
             .order('created_at', ascending: false)
             .limit(20),
         db.from('categories').select('id,name,name_ru,name_en,active,sort').order('sort'),
+        db.from('product_variants').select('product_id,stock').limit(5000),
       ]);
+      final totals = <String, int>{};
+      for (final r in results[5]) {
+        final id = '${r['product_id']}';
+        totals[id] = (totals[id] ?? 0) + asInt(r['stock']).clamp(0, 1 << 20);
+      }
+      stockTotal = totals;
+      await _prefs.setString('cache.stock', jsonEncode(totals));
       if (results[4].isNotEmpty) {
         Catalog.setCategories(results[4]);
         await _prefs.setString('cache.categories', jsonEncode(results[4]));
@@ -194,6 +215,8 @@ class Store extends ChangeNotifier {
         _applyZones(results[2]);
         await _prefs.setString('cache.zones', jsonEncode(results[2]));
       }
+      synced = true;
+      syncFailed = false;
       final now = DateTime.now().toUtc();
       banners = results[3].where((b) {
         final st = DateTime.tryParse('${b['starts_at'] ?? ''}');
@@ -209,6 +232,8 @@ class Store extends ChangeNotifier {
       notifyListeners();
     } catch (e) {
       debugPrint('sync: $e');
+      syncFailed = true;
+      notifyListeners();
     }
   }
 
@@ -251,6 +276,9 @@ class Store extends ChangeNotifier {
     try {
       final rows = await db.from('product_variants').select('color,size,stock').eq('product_id', pid);
       _stock[pid] = {for (final r in rows) '${r['color']}|${r['size']}': asInt(r['stock'])};
+      if (stockTotal.isNotEmpty) {
+        stockTotal = {...stockTotal, pid: _stock[pid]!.values.fold(0, (a, b) => a + b.clamp(0, 1 << 20))};
+      }
       notifyListeners();
     } catch (_) {}
   }
@@ -596,7 +624,9 @@ class Store extends ChangeNotifier {
   Future<void> clearDevice() async {
     favs = [];
     clearCart();
-    for (final k in ['favs', 'cart', 'promo', 'lang', 'cache.products', 'cache.zones', 'cache.settings', 'cache.banners']) {
+    for (final k in [
+      'favs', 'cart', 'promo', 'lang', 'cache.products', 'cache.zones', 'cache.settings', 'cache.banners', 'cache.stock'
+    ]) {
       await _prefs.remove(k);
     }
     I18n.setLang('tg');

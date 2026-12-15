@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../i18n.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -16,7 +17,11 @@ class FavoritesTab extends StatelessWidget {
       SliverToBoxAdapter(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
-          child: T('Дӯстдоштаҳо', style: serifStyle(32)),
+          child: Row(children: [
+            Expanded(child: T('Дӯстдоштаҳо', style: serifStyle(32))),
+            if (products.isNotEmpty)
+              Text('${products.length} ${tr('дона')}', style: const TextStyle(color: C.sub)),
+          ]),
         ),
       ),
       if (products.isEmpty)

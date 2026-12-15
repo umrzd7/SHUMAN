@@ -27,7 +27,14 @@ class CartTab extends StatefulWidget {
 }
 
 class _CartTabState extends State<CartTab> {
-  late final TextEditingController _promo = TextEditingController(text: context.read<Store>().promo);
+  // initState — на «late» бо context: dispose-и табе, ки ҳеҷ гоҳ кушода нашуд, context-ро намехонад
+  late final TextEditingController _promo;
+
+  @override
+  void initState() {
+    super.initState();
+    _promo = TextEditingController(text: context.read<Store>().promo);
+  }
   String? _promoError;
   bool _checking = false;
   int? _autoFor;
@@ -225,6 +232,11 @@ class _CartRow extends StatelessWidget {
                 const SizedBox(width: 6),
                 Text('${Catalog.colorName(item.color)} · ${item.size}', style: const TextStyle(fontSize: 12, color: C.sub)),
               ]),
+              if (s.soldOut(p.id))
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: T('Тамом шуд — аз сабад хориҷ кунед', style: const TextStyle(fontSize: 12, color: C.danger)),
+                ),
               const SizedBox(height: 10),
               Row(children: [
                 Expanded(
@@ -257,12 +269,20 @@ class CheckoutScreen extends StatefulWidget {
 
 class _CheckoutScreenState extends State<CheckoutScreen> {
   final _form = GlobalKey<FormState>();
-  late final Store s = context.read<Store>();
-  late final _name = TextEditingController(text: s.profile['name']?.isNotEmpty == true ? s.profile['name'] : s.displayName);
-  late final _phone = TextEditingController(text: s.profile['phone']?.isNotEmpty == true ? s.profile['phone'] : '+992 ');
-  late final _address = TextEditingController(text: s.profile['address']);
+  late final Store s;
+  late final TextEditingController _name, _phone, _address;
   final _comment = TextEditingController();
-  late String _city = s.zoneFor(s.profile['city'] ?? '')?.name ?? '';
+  late String _city;
+
+  @override
+  void initState() {
+    super.initState();
+    s = context.read<Store>();
+    _name = TextEditingController(text: s.profile['name']?.isNotEmpty == true ? s.profile['name'] : s.displayName);
+    _phone = TextEditingController(text: s.profile['phone']?.isNotEmpty == true ? s.profile['phone'] : '+992 ');
+    _address = TextEditingController(text: s.profile['address']);
+    _city = s.zoneFor(s.profile['city'] ?? '')?.name ?? '';
+  }
   bool _busy = false;
 
   @override

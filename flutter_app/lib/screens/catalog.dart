@@ -57,7 +57,8 @@ class _CatalogTabState extends State<CatalogTab> {
       case 'sale':
         list.sort((a, b) => b.discount.compareTo(a.discount));
     }
-    return list;
+    // тамомшудаҳо ҳамеша дар охир
+    return [...list.where((p) => !s.soldOut(p.id)), ...list.where((p) => s.soldOut(p.id))];
   }
 
   @override
@@ -65,7 +66,11 @@ class _CatalogTabState extends State<CatalogTab> {
     final s = context.watch<Store>();
     if (s.catCategory != 'all' && !s.shopCategories.any((c) => c.id == s.catCategory)) s.catCategory = 'all';
     final items = _filter(s);
-    return CustomScrollView(slivers: [
+    return RefreshIndicator(
+      color: C.primary,
+      backgroundColor: C.surface,
+      onRefresh: s.sync,
+      child: CustomScrollView(slivers: [
       SliverToBoxAdapter(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
@@ -147,14 +152,29 @@ class _CatalogTabState extends State<CatalogTab> {
           ]),
         ),
       ),
-      if (items.isEmpty)
+      if (s.products.isEmpty && !s.synced && !s.syncFailed)
+        const ProductSkeletonGrid(count: 6)
+      else if (s.products.isEmpty && s.syncFailed)
         SliverToBoxAdapter(
-          child: EmptyState(Icons.search_off_rounded, 'Ҳеҷ чиз ёфт нашуд', 'Калимаи дигар ё категорияи дигарро санҷед.'),
+          child: Padding(padding: const EdgeInsets.fromLTRB(18, 10, 18, 0), child: OfflineCard(onRetry: s.sync)),
+        )
+      else if (items.isEmpty)
+        SliverToBoxAdapter(
+          child: _q.text.isEmpty && s.catTag.isEmpty && s.catCategory == 'all'
+              ? EmptyState(Icons.checkroom, 'Коллексияи нав ба зудӣ', 'Ҳоло маҳсулот омода мешавад.')
+              : EmptyState(Icons.search_off_rounded, 'Ҳеҷ чиз ёфт нашуд', 'Калимаи дигар ё категорияи дигарро санҷед.',
+                  action: 'Тоза кардан', onAction: () {
+                  _q.clear();
+                  s.catTag = '';
+                  s.catCategory = 'all';
+                  setState(() {});
+                }),
         )
       else
         ProductGrid(items),
       const SliverToBoxAdapter(child: SizedBox(height: 120)),
-    ]);
+    ]),
+    );
   }
 }
 

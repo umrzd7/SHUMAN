@@ -250,12 +250,19 @@ class PriceRow extends StatelessWidget {
   const PriceRow(this.p, {super.key, this.size = 15});
 
   @override
-  Widget build(BuildContext context) => Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 8, children: [
-        Text(money(p.price), style: serifStyle(size + 3, color: C.primary)),
+  Widget build(BuildContext context) => Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 6, children: [
+        // нарх — ҳамеша бо як ҳуруф ва рақамҳои баробар (дар корт, сабад ва саҳифаи маҳсулот)
+        Text(money(p.price),
+            style: TextStyle(
+                fontSize: size, fontWeight: FontWeight.w800, color: p.discount > 0 ? C.danger : C.primary,
+                fontFeatures: const [FontFeature.tabularFigures()], height: 1.2)),
         if (p.discount > 0)
-          Text(money(p.oldPrice!),
-              style: TextStyle(
-                  fontSize: size - 3, color: C.muted, decoration: TextDecoration.lineThrough)),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 1),
+            child: Text(money(p.oldPrice!),
+                style: TextStyle(
+                    fontSize: size - 3, color: C.muted, decoration: TextDecoration.lineThrough, height: 1.2)),
+          ),
       ]);
 }
 
@@ -267,8 +274,11 @@ class ProductCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final out = context.select<Store, bool>((s) => s.soldOut(p.id));
     Widget? tag;
-    if (p.discount > 0) {
+    if (out) {
+      tag = const Badge2('Тамом шуд', C.surface2, C.sub);
+    } else if (p.discount > 0) {
       tag = Badge2('−${p.discount}%', C.dangerFill, C.text);
     } else if (p.tags.contains('new')) {
       tag = const Badge2('НАВ', C.primary, C.onPrimary);
@@ -290,7 +300,22 @@ class ProductCard extends StatelessWidget {
             child: SizedBox(
               height: imageHeight,
               child: Stack(fit: StackFit.expand, children: [
-                Hero(tag: 'img-${p.id}', child: ProductImage(p.image())),
+                Hero(
+                  tag: 'img-${p.id}',
+                  child: out
+                      // тамомшуда — хокистарранг ва хира, то харидор фавран бинад
+                      ? Opacity(
+                          opacity: 0.5,
+                          child: ColorFiltered(
+                            colorFilter: const ColorFilter.matrix([
+                              0.33, 0.59, 0.08, 0, 0, 0.33, 0.59, 0.08, 0, 0, //
+                              0.33, 0.59, 0.08, 0, 0, 0, 0, 0, 1, 0,
+                            ]),
+                            child: ProductImage(p.image()),
+                          ),
+                        )
+                      : ProductImage(p.image()),
+                ),
                 Positioned(left: 8, top: 8, child: tag ?? const SizedBox()),
                 Positioned(right: 8, top: 8, child: FavButton(p.id, size: 34)),
               ]),
@@ -326,6 +351,72 @@ class ProductCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Скелети кортҳо ҳангоми аввалин боркунӣ (на «маҳсулот нест»).
+class ProductSkeletonGrid extends StatelessWidget {
+  final int count;
+  const ProductSkeletonGrid({super.key, this.count = 4});
+
+  @override
+  Widget build(BuildContext context) {
+    final w = MediaQuery.sizeOf(context).width;
+    final cols = w >= 1100 ? 4 : (w >= 700 ? 3 : 2);
+    Widget bar(double width, double h) => SizedBox(
+        width: width, height: h, child: Shimmer(dark: true, radius: BorderRadius.circular(4)));
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(18, 22, 18, 0),
+      sliver: SliverGrid(
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: cols, crossAxisSpacing: 14, mainAxisSpacing: 20, mainAxisExtent: 286),
+        delegate: SliverChildBuilderDelegate(
+          (c, i) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(height: 200, width: double.infinity, child: Shimmer(dark: true, radius: BorderRadius.circular(12))),
+            const SizedBox(height: 12),
+            bar(60, 10),
+            const SizedBox(height: 8),
+            bar(120, 14),
+            const SizedBox(height: 8),
+            bar(70, 14),
+          ]),
+          childCount: count,
+        ),
+      ),
+    );
+  }
+}
+
+/// Интернет нест ва ҳанӯз ягон маҳсулот бор нашуд — бо тугмаи «Боз кӯшиш».
+class OfflineCard extends StatefulWidget {
+  final Future<void> Function() onRetry;
+  const OfflineCard({super.key, required this.onRetry});
+
+  @override
+  State<OfflineCard> createState() => _OfflineCardState();
+}
+
+class _OfflineCardState extends State<OfflineCard> {
+  bool _busy = false;
+
+  @override
+  Widget build(BuildContext context) => CardBox(
+        padding: const EdgeInsets.all(22),
+        child: Column(children: [
+          const Icon(Icons.wifi_off_rounded, color: C.primary, size: 40),
+          const SizedBox(height: 10),
+          T('Интернет нест', style: serifStyle(26), align: TextAlign.center),
+          const SizedBox(height: 6),
+          T('Пайвастро санҷед ва боз кӯшиш кунед.', style: const TextStyle(color: C.sub), align: TextAlign.center),
+          const SizedBox(height: 14),
+          GhostButton('Боз кӯшиш', _busy
+              ? null
+              : () async {
+                  setState(() => _busy = true);
+                  await widget.onRetry();
+                  if (mounted) setState(() => _busy = false);
+                }, icon: Icons.refresh_rounded),
+        ]),
+      );
 }
 
 class ProductGrid extends StatelessWidget {
@@ -557,7 +648,10 @@ class SocialRow extends StatelessWidget {
 
 /// Ҷои холии «дурахшон» то бор шудани акс.
 class Shimmer extends StatefulWidget {
-  const Shimmer({super.key});
+  /// [dark] — барои скелети экран (дар заминаи торик); бе он — барои аксҳо.
+  final bool dark;
+  final BorderRadius? radius;
+  const Shimmer({super.key, this.dark = false, this.radius});
 
   @override
   State<Shimmer> createState() => _ShimmerState();
@@ -583,8 +677,11 @@ class _ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
             gradient: LinearGradient(
               begin: Alignment(t - 1, -0.3),
               end: Alignment(t + 1, 0.3),
-              colors: const [Color(0xFFE6DFD3), Color(0xFFF5F0E8), Color(0xFFE6DFD3)],
+              colors: widget.dark
+                  ? const [C.surface, C.surface2, C.surface]
+                  : const [Color(0xFFE6DFD3), Color(0xFFF5F0E8), Color(0xFFE6DFD3)],
             ),
+            borderRadius: widget.radius,
           ),
         );
       },

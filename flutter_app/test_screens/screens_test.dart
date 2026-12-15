@@ -22,6 +22,7 @@ import 'package:shuman/admin/admin_orders.dart';
 import 'package:shuman/admin/admin_products.dart';
 import 'package:shuman/admin/admin_promos.dart';
 import 'package:shuman/admin/admin_settings.dart';
+import 'package:shuman/admin/admin_staff.dart';
 import 'package:shuman/admin/admin_stock.dart';
 import 'package:shuman/admin/admin_widgets.dart';
 import 'package:shuman/banner_kit.dart';
@@ -117,6 +118,15 @@ Object? _data(String path, http.Request r) {
           'id': 2, 'customer_email': 'shahzod@mail.tj', 'customer_name': '', 'status': 'closed',
           'last_message_at': _ago(30), 'staff_unread': 0, 'last_body': 'Ташаккур!',
         },
+      ];
+    case 'rpc/admin_list_staff':
+      return [
+        {'user_id': 'o', 'email': 'owner@shuman.tj', 'role': 'owner', 'suspended': false, 'support_access': false,
+          'granted_at': _ago(500), 'granted_by_email': null},
+        {'user_id': 's', 'email': 'manager@shuman.tj', 'role': 'super_admin', 'suspended': false, 'support_access': false,
+          'granted_at': _ago(100), 'granted_by_email': 'owner@shuman.tj'},
+        {'user_id': 'w', 'email': 'worker@shuman.tj', 'role': 'marketing', 'suspended': true, 'support_access': true,
+          'granted_at': _ago(20), 'granted_by_email': 'owner@shuman.tj'},
       ];
     case 'rpc/admin_list_customers':
       return [
@@ -283,6 +293,7 @@ void main() {
   testWidgets('07 product', (t) => shot(t, '07_product', ProductScreen(id: store.products[0].id), height: 1600));
   testWidgets('08 login', (t) => shot(t, '08_login', const LoginScreen()));
   testWidgets('09 contacts', (t) => shot(t, '09_contacts', const ContactsScreen()));
+  testWidgets('10 product sold out', (t) => shot(t, '10_product_soldout', ProductScreen(id: store.products.last.id)));
 
   // ---------------------------------------------------------------- админ
   testWidgets('20 admin home', (t) => shot(t, '20_admin_home', const AdminHome(), height: 1900));
@@ -300,6 +311,8 @@ void main() {
   testWidgets('31 admin banners', (t) => shot(t, '31_admin_banners', const AdminBanners(), height: 1200));
   testWidgets('32 admin settings', (t) => shot(t, '32_admin_settings', const AdminSettings(), height: 1700));
   testWidgets('33 admin errors', (t) => shot(t, '33_admin_errors', const AdminErrors()));
+  testWidgets('35 admin staff', (t) => shot(t, '35_admin_staff', const AdminStaff(), height: 1300));
+  testWidgets('36 worker home', (t) => shot(t, '36_worker_home', const WorkerHome()));
   testWidgets('34 admin promo form', (t) => shot(t, '34_admin_promo_form', const AdminPromos(), act: (t) async {
         await t.tap(find.byType(FloatingActionButton));
         for (var i = 0; i < 4; i++) {

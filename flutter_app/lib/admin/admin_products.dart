@@ -43,6 +43,7 @@ class _AdminProductsState extends State<AdminProducts> {
   String? _error;
   String _q = '';
   String _filter = 'all';
+  Map<String, int> _stock = {}; // ҳамагӣ дона барои ҳар маҳсулот
 
   @override
   void initState() {
@@ -52,9 +53,18 @@ class _AdminProductsState extends State<AdminProducts> {
 
   Future<void> _load() async {
     try {
-      final rows = await _db.from('products').select().order('sort').order('name');
+      final res = await Future.wait<List<Map<String, dynamic>>>([
+        _db.from('products').select().order('sort').order('name'),
+        _db.from('product_variants').select('product_id,stock').limit(10000),
+      ]);
+      final rows = res[0];
+      final stock = <String, int>{};
+      for (final v in res[1]) {
+        stock['${v['product_id']}'] = (stock['${v['product_id']}'] ?? 0) + asInt(v['stock']).clamp(0, 1 << 20);
+      }
       if (!mounted) return;
       setState(() {
+        _stock = stock;
         _rows = rows;
         _loading = false;
         _error = null;
@@ -83,6 +93,7 @@ class _AdminProductsState extends State<AdminProducts> {
     final list = _rows.where((r) {
       if (_filter == 'active' && r['active'] == false) return false;
       if (_filter == 'hidden' && r['active'] != false) return false;
+      if (_filter == 'out' && (_stock['${r['id']}'] ?? 0) > 0) return false;
       if (q.isEmpty) return true;
       return '${r['name']} ${r['id']} ${r['name_ru']} ${r['name_en']}'.toLowerCase().contains(q);
     }).toList();
@@ -110,12 +121,20 @@ class _AdminProductsState extends State<AdminProducts> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(children: [
-              for (final f in const [('all', 'Ҳама'), ('active', 'Дар мағоза'), ('hidden', 'Пинҳон')])
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: ChoiceChip(label: Text(f.$2), selected: _filter == f.$1, onSelected: (_) => setState(() => _filter = f.$1)),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(children: [
+                    for (final f in const [('all', 'Ҳама'), ('active', 'Дар мағоза'), ('hidden', 'Пинҳон'), ('out', 'Тамом шуд')])
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: ChoiceChip(
+                            label: Text(f.$2), selected: _filter == f.$1, onSelected: (_) => setState(() => _filter = f.$1)),
+                      ),
+                  ]),
                 ),
-              const Spacer(),
+              ),
+              const SizedBox(width: 8),
               Text('${list.length}', style: const TextStyle(color: C.sub)),
               const SizedBox(width: 6),
             ]),
@@ -178,7 +197,13 @@ class _AdminProductsState extends State<AdminProducts> {
                       style: const TextStyle(color: C.muted, fontSize: 12, decoration: TextDecoration.lineThrough)),
                 ],
                 const Spacer(),
-                if (!active) const Pill('пинҳон', color: C.muted),
+                if (!active) ...[const Pill('пинҳон', color: C.muted), const SizedBox(width: 6)],
+                Builder(builder: (_) {
+                  final n = _stock['${r['id']}'] ?? 0;
+                  return n <= 0
+                      ? const Pill('тамом', color: C.danger, filled: true)
+                      : Pill('$n дона', color: n <= 5 ? const Color(0xFFD9B26F) : C.sub);
+                }),
               ]),
             ]),
           ),

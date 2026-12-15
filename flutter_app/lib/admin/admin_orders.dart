@@ -225,6 +225,21 @@ class _OrderRow extends StatelessWidget {
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: C.sub)),
               ),
               if (paid) const Pill('пардохт шуд', color: C.success),
+              // занги фаврӣ аз рӯйхат — бе кушодани фармоиш
+              if ('${o['phone'] ?? ''}'.replaceAll(RegExp(r'\D'), '').length >= 9)
+                Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: InkResponse(
+                    radius: 22,
+                    onTap: () => launchUrl(Uri.parse('tel:+${'${o['phone']}'.replaceAll(RegExp(r'\D'), '')}')),
+                    child: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(17)),
+                      child: const Icon(Icons.phone_rounded, size: 18, color: C.primary),
+                    ),
+                  ),
+                ),
             ]),
           ]),
         ),

@@ -27,7 +27,12 @@ class HomeTab extends StatelessWidget {
         SliverToBoxAdapter(child: _Header()),
         SliverToBoxAdapter(child: FadeIn(child: _Hero(slides: _slides(s)))),
         SliverToBoxAdapter(child: FadeIn(index: 1, child: _Categories())),
-        if (s.products.isEmpty)
+        if (s.products.isEmpty && !s.synced && !s.syncFailed) const ProductSkeletonGrid(),
+        if (s.products.isEmpty && s.syncFailed)
+          SliverToBoxAdapter(
+            child: Padding(padding: const EdgeInsets.fromLTRB(18, 24, 18, 0), child: OfflineCard(onRetry: s.sync)),
+          ),
+        if (s.products.isEmpty && s.synced)
           SliverToBoxAdapter(
             child: FadeIn(
               index: 2,

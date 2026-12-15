@@ -411,10 +411,17 @@ class AccountScreen extends StatefulWidget {
 }
 
 class _AccountScreenState extends State<AccountScreen> {
-  late final Store s = context.read<Store>();
-  late final _name = TextEditingController(text: s.displayName);
-  late final _phone = TextEditingController(text: s.profile['phone']);
-  late final _address = TextEditingController(text: s.profile['address']);
+  late final Store s;
+  late final TextEditingController _name, _phone, _address;
+
+  @override
+  void initState() {
+    super.initState();
+    s = context.read<Store>();
+    _name = TextEditingController(text: s.displayName);
+    _phone = TextEditingController(text: s.profile['phone']);
+    _address = TextEditingController(text: s.profile['address']);
+  }
   final _newPass = TextEditingController();
   bool _busy = false;
 

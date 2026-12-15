@@ -58,7 +58,12 @@ class _ProductScreenState extends State<ProductScreen> {
       return (cap - s.qtyInCart(p.id, _color, _size!)).clamp(0, AppConfig.maxQty);
     }
 
-    final related = s.products.where((x) => x.category == p.category && x.id != p.id).take(4).toList();
+    // ҳама ранг ва андоза тамом шуд — тугмаи харид ба «пурсидан» иваз мешавад
+    final allOut = stock != null && p.colors.every((c) => p.sizes.every((z) => (stock['$c|$z'] ?? 0) <= 0));
+    final related = s.products
+        .where((x) => x.category == p.category && x.id != p.id && !s.soldOut(x.id))
+        .take(4)
+        .toList();
     final w = MediaQuery.sizeOf(context).width;
     return Scaffold(
       body: CustomScrollView(slivers: [
@@ -227,13 +232,14 @@ class _ProductScreenState extends State<ProductScreen> {
               ]),
             ),
             const SizedBox(height: 14),
-            GhostButton('Ҳозир харидан', () => _add(context, p, buy: true), icon: Icons.bolt_rounded),
-            if (s.setting('whatsapp').isNotEmpty) ...[
+            if (!allOut) GhostButton('Ҳозир харидан', () => _add(context, p, buy: true), icon: Icons.bolt_rounded),
+            if (s.showContact('whatsapp')) ...[
               const SizedBox(height: 10),
               GhostButton('Пурсидан дар WhatsApp', () {
                 final msg =
                     '${tr('Салом!')} ${tr(p.name)} (${Catalog.colorName(_color)}${_size == null ? '' : ', $_size'}) — ${money(p.price)}';
-                launchUrl(Uri.parse('https://wa.me/${s.setting('whatsapp')}?text=${Uri.encodeComponent(msg)}'),
+                final wa = s.setting('whatsapp').replaceAll(RegExp(r'\D'), '');
+                launchUrl(Uri.parse('https://wa.me/$wa?text=${Uri.encodeComponent(msg)}'),
                     mode: LaunchMode.externalApplication);
               }, icon: Icons.chat_outlined),
             ],
@@ -253,7 +259,21 @@ class _ProductScreenState extends State<ProductScreen> {
             borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
             boxShadow: [BoxShadow(color: C.shadow, blurRadius: 20, offset: Offset(0, -4))],
           ),
-          child: Row(children: [
+          child: allOut
+              ? Row(children: [
+                  Expanded(
+                    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      T('Ҳоло тамом шуд', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                      T('Пурсед — кай боз меояд', style: const TextStyle(color: C.sub, fontSize: 12)),
+                    ]),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: GhostButton('Пурсидан', () => Navigator.pushNamed(context, '/chat'),
+                        icon: Icons.chat_bubble_outline_rounded),
+                  ),
+                ])
+              : Row(children: [
             QtyStepper(_qty, () => setState(() => _qty = (_qty - 1).clamp(1, AppConfig.maxQty)), () {
               final cap = left();
               if (_qty >= cap.clamp(1, AppConfig.maxQty)) {
@@ -300,7 +320,12 @@ class _ProductScreenState extends State<ProductScreen> {
     if (p.sizes.every((z) => (stock['$_color|$z'] ?? 0) <= 0)) {
       return T('Ин ранг ҳоло тамом шуд', style: const TextStyle(color: C.danger, fontSize: 12));
     }
-    if (_size == null) return T('Хатзада — тамом шуд', style: const TextStyle(color: C.sub, fontSize: 12));
+    if (_size == null) {
+      // шарҳ танҳо агар ягон андозаи ин ранг воқеан тамом шуда бошад
+      return p.sizes.any((z) => (stock['$_color|$z'] ?? 0) <= 0)
+          ? T('Хатзада — тамом шуд', style: const TextStyle(color: C.sub, fontSize: 12))
+          : const SizedBox(width: double.infinity);
+    }
     final n = stock['$_color|$_size'] ?? 0;
     return Text(n <= 3 ? tr('Дар анбор кам монд: $n дона') : tr('Дар анбор ҳаст'),
         style: TextStyle(color: n <= 3 ? C.primary : C.sub, fontSize: 12));

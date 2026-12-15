@@ -155,9 +155,24 @@ class _OrderCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Row(children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: SizedBox(
+                    width: 46,
+                    height: 52,
+                    child: '${it['image_url'] ?? ''}'.isNotEmpty
+                        ? ProductImage('${it['image_url']}')
+                        : const ColoredBox(color: C.photoBg, child: Icon(Icons.checkroom, color: C.muted, size: 20)),
+                  ),
+                ),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
-                      '${tr('${it['name'] ?? ''}')} · ${Catalog.colorName('${it['color']}')} · ${it['size']} × ${it['qty']}'),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(tr('${it['name'] ?? ''}'),
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    Text('${Catalog.colorName('${it['color']}')} · ${it['size']} × ${it['qty']}',
+                        style: const TextStyle(fontSize: 12, color: C.sub)),
+                  ]),
                 ),
                 Text(money(asInt(it['line_total'] ?? (asInt(it['unit_price']) * asInt(it['qty'])))),
                     style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -171,9 +186,39 @@ class _OrderCard extends StatelessWidget {
           const SizedBox(height: 14),
           Text('${o.customer['name'] ?? ''} · ${o.customer['phone'] ?? ''}', style: const TextStyle(color: C.sub)),
           Text('${tr('${o.customer['city'] ?? ''}')}, ${o.customer['address'] ?? ''}', style: const TextStyle(color: C.sub)),
+          const SizedBox(height: 18),
+          Row(children: [
+            Expanded(
+              child: GhostButton('Савол', () {
+                Navigator.pop(context);
+                Navigator.pushNamed(context, '/chat');
+              }, icon: Icons.chat_bubble_outline_rounded),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: PrimaryButton('Боз фармоиш', () => _repeat(context), icon: Icons.replay_rounded)),
+          ]),
         ]),
       ),
     );
+  }
+
+  /// «Боз фармоиш»: ҳамон маҳсулот (агар ҳоло ҳаст) ба сабад илова мешавад.
+  void _repeat(BuildContext context) {
+    final s = context.read<Store>();
+    var added = 0;
+    for (final it in o.items) {
+      final pid = '${it['product_id'] ?? ''}';
+      if (!s.byId.containsKey(pid) || s.soldOut(pid)) continue;
+      added += s.addToCart(pid, '${it['color']}', '${it['size']}', asInt(it['qty'], 1));
+    }
+    Navigator.pop(context);
+    if (added == 0) {
+      toast(context, 'Ин маҳсулот ҳоло дастрас нест', error: true);
+      return;
+    }
+    toast(context, tr('Ба сабад илова шуд: {} дона').replaceFirst('{}', '$added'));
+    s.goTab(2);
+    Navigator.popUntil(context, (r) => r.isFirst);
   }
 
   Widget _l(String a, String b, {bool bold = false}) => Padding(
