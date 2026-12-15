@@ -1058,3 +1058,8 @@ for _k, _v in {
     "Расонидан дар {} — {}": ("Доставка: {} — {}", "Delivery in {} — {}"),
 }.items():
     TEMPLATES.setdefault(_k, _v)
+
+for _k, _v in {
+    "Фармоишҳо, чатҳо, баннерҳо": ("Заказы, чаты, баннеры", "Orders, chats, banners"),
+}.items():
+    TR.setdefault(_k, _v)

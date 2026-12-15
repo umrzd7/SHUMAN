@@ -14,7 +14,7 @@ import '../widgets.dart';
 String adminError(Object e) {
   final msg = e is PostgrestException ? e.message : (e is StorageException ? e.message : '$e');
   if (msg.contains('forbidden') || msg.contains('permission denied') || msg.contains('row-level security')) {
-    return 'Дастрасӣ нест — шумо бояд соҳиби мағоза бошед.';
+    return 'Дастрасӣ нест — ин амал барои нақши шумо нест.';
   }
   if (msg.startsWith('invalid_transition')) return 'Ин ҳолатро аз ҳолати ҳозира гузоштан мумкин нест.';
   if (msg.contains('duplicate key')) return 'Ин аллакай вуҷуд дорад (рамз ё ном такрор аст).';

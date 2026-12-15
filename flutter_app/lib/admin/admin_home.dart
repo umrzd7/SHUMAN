@@ -18,10 +18,15 @@ import 'admin_orders.dart';
 import 'admin_products.dart';
 import 'admin_promos.dart';
 import 'admin_settings.dart';
+import 'admin_staff.dart';
 import 'admin_stock.dart';
 import 'admin_widgets.dart';
 
+/// Админи пурра (соҳиб ё супер-админ) — ҳама чиз.
 bool isAdminRole(String role) => role == 'owner' || role == 'super_admin';
+
+/// Ҳар корманд (бо корманди оддӣ): панели админро мебинад, вале корманд — танҳо фармоишҳо, чат ва баннерҳо.
+bool isStaffRole(String role) => isAdminRole(role) || role == 'marketing';
 
 /// Саҳифаи асосии панели админ: рақамҳои 30 рӯз, графики фурӯш ва ҳамаи бахшҳо.
 class AdminHome extends StatefulWidget {
@@ -97,12 +102,13 @@ class _AdminHomeState extends State<AdminHome> {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<Store>();
-    if (!isAdminRole(s.role)) {
+    if (!isStaffRole(s.role)) {
       return Scaffold(
         appBar: AppBar(title: const Text('Панели админ')),
-        body: const EmptyState(Icons.lock_outline, 'Дастрасӣ нест', 'Панели админ танҳо барои соҳиби мағоза аст.'),
+        body: const EmptyState(Icons.lock_outline, 'Дастрасӣ нест', 'Панели админ танҳо барои кормандони мағоза аст.'),
       );
     }
+    if (!isAdminRole(s.role)) return const WorkerHome();
     final byStatus = Map<String, dynamic>.from((_st['by_status'] as Map?) ?? {});
     final newOrders = asInt(byStatus['new']);
     final low = asInt(_st['low_stock']);
@@ -120,7 +126,7 @@ class _AdminHomeState extends State<AdminHome> {
           color: C.primary,
           onRefresh: () => _load(silent: true),
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 6, 16, 40), children: [
-            Text('SHUMAN · ${s.role == 'owner' ? 'Соҳиб' : 'Админ'}', style: const TextStyle(color: C.sub, fontSize: 14)),
+            Text('SHUMAN · ${roleLabels[s.role] ?? 'Админ'}', style: const TextStyle(color: C.sub, fontSize: 14)),
             Text(s.email, style: const TextStyle(color: C.muted, fontSize: 12)),
             const SizedBox(height: 14),
             _periodChips(),
@@ -273,6 +279,7 @@ class _AdminHomeState extends State<AdminHome> {
       (Icons.campaign_outlined, 'Баннерҳо ва ҷашнҳо', 'Наврӯз, Рамазон, тахфифҳо', const AdminBanners(), 0),
       (Icons.storefront_outlined, 'Маълумоти мағоза', 'Тамос, баннери асосӣ, дар бораи мо', const AdminSettings(), 0),
       (Icons.bug_report_outlined, 'Хатогиҳои барнома', 'Барои ислоҳ', const AdminErrors(), _errors),
+      (Icons.badge_outlined, 'Кормандон', 'Супер-админ ва кормандон', const AdminStaff(), 0),
     ];
     return Container(
       decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: C.border)),
@@ -373,6 +380,122 @@ class _SalesChart extends StatelessWidget {
           Text('${shown.last['day']}', style: const TextStyle(fontSize: 10, color: C.muted)),
         ]),
       ]),
+    );
+  }
+}
+
+
+/// Панели корманд: танҳо фармоишҳо, чат бо мизоҷон ва баннерҳо (ҳуқуқҳо дар сервер ҳам ҳамин хел).
+class WorkerHome extends StatefulWidget {
+  const WorkerHome({super.key});
+
+  @override
+  State<WorkerHome> createState() => _WorkerHomeState();
+}
+
+class _WorkerHomeState extends State<WorkerHome> {
+  int _new = 0;
+  int _unread = 0;
+  RealtimeChannel? _live;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _live = adminLive('worker-orders', 'orders', _load);
+  }
+
+  @override
+  void dispose() {
+    adminUnlive(_live);
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final db = Supabase.instance.client;
+    try {
+      final res = await Future.wait<dynamic>([
+        db.from('orders').select('id').eq('status', 'new').limit(500),
+        db.rpc('chat_inbox').then<dynamic>((v) => v, onError: (_) => <dynamic>[]),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _new = (res[0] as List).length;
+        _unread = (res[1] as List).where((r) => asInt((r as Map)['staff_unread']) > 0).length;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _open(Widget page) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+    if (mounted) _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<Store>();
+    final items = <(IconData, String, String, Widget, int)>[
+      (Icons.receipt_long_outlined, 'Фармоишҳо', 'Ҳолат, пардохт, занг ба мизоҷ', const AdminOrders(), _new),
+      (Icons.chat_bubble_outline_rounded, 'Чатҳо', 'Ҷавоб ба мизоҷон', const AdminChats(), _unread),
+      (Icons.campaign_outlined, 'Баннерҳо ва ҷашнҳо', 'Наврӯз, Рамазон, тахфифҳо', const AdminBanners(), 0),
+    ];
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Панели корманд'),
+        actions: [IconButton(onPressed: _load, icon: const Icon(Icons.refresh_rounded, color: C.primary))],
+      ),
+      body: RefreshIndicator(
+        color: C.primary,
+        onRefresh: _load,
+        child: ListView(padding: const EdgeInsets.fromLTRB(16, 6, 16, 40), children: [
+          const Text('SHUMAN · Корманд', style: TextStyle(color: C.sub, fontSize: 14)),
+          Text(s.email, style: const TextStyle(color: C.muted, fontSize: 12)),
+          const SizedBox(height: 14),
+          for (final it in items)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Pressable(
+                onTap: () => _open(it.$4),
+                scale: 0.98,
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: it.$5 > 0 ? C.accentSoft : C.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: it.$5 > 0 ? C.borderFocus : C.border),
+                  ),
+                  child: Row(children: [
+                    Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(10)),
+                      child: Icon(it.$1, color: C.primary),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(it.$2, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                        Text(it.$3, style: const TextStyle(color: C.sub, fontSize: 12)),
+                      ]),
+                    ),
+                    if (it.$5 > 0)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                        decoration: BoxDecoration(color: C.primary, borderRadius: BorderRadius.circular(12)),
+                        child: Text('${it.$5}',
+                            style: const TextStyle(color: C.onPrimary, fontWeight: FontWeight.w800, fontSize: 12)),
+                      ),
+                    const SizedBox(width: 6),
+                    const Icon(Icons.chevron_right_rounded, color: C.sub),
+                  ]),
+                ),
+              ),
+            ),
+          const SizedBox(height: 8),
+          const Text('Маҳсулот, нархҳо, анбор ва танзимотро танҳо админ иваз мекунад.',
+              style: TextStyle(fontSize: 12, color: C.muted)),
+        ]),
+      ),
     );
   }
 }

@@ -68,8 +68,9 @@ class ProfileTab extends StatelessWidget {
             Navigator.pushNamed(context, '/account');
           }
         }),
-        if (isAdminRole(s.role))
-          _row(context, Icons.admin_panel_settings_outlined, 'Панели админ', 'Фармоишҳо, маҳсулот, анбор, чатҳо',
+        if (isStaffRole(s.role))
+          _row(context, Icons.admin_panel_settings_outlined, 'Панели админ',
+              isAdminRole(s.role) ? 'Фармоишҳо, маҳсулот, анбор, чатҳо' : 'Фармоишҳо, чатҳо, баннерҳо',
               () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminHome()))),
       ]),
       _group('Барнома', [
