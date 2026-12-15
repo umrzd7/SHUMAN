@@ -461,7 +461,7 @@ class _AdminOrderDetailsState extends State<AdminOrderDetails> {
           ]),
         // ------------------------------------------------ пардохт
         if (!closed)
-          AdminSection('Пардохт', sub: 'Маҳсулот танҳо пас аз сабти пардохт аз анбор кам мешавад.', [
+          AdminSection('Пардохт', sub: 'Маҳсулот ҳангоми фармоиш аз анбор захира мешавад; бекор ё баргардонидан — бармегардад.', [
             Text(paid ? '✅ Пардохт гирифта шуд: ${money(asInt(o['amount_collected']))} · ${adminDate(o['paid_at'])}' : 'Пардохт ҳоло гирифта нашудааст',
                 style: TextStyle(color: paid ? C.success : C.sub)),
             Row(children: [
