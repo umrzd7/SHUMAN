@@ -218,6 +218,49 @@ class BannerPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final g = C.tones(BannerKit.gradient('${row['style'] ?? ''}'));
     final cta = _v('cta_label');
+    final art = BannerKit.artFor(row);
+    if (art != null) {
+      return SizedBox(
+        height: compact ? 150 : 190,
+        child: BannerCanvas(
+          art: art,
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: FractionallySizedBox(
+              widthFactor: 0.66,
+              alignment: Alignment.centerLeft,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                if (_v('badge').isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                        border: Border.all(color: OnArt.badge.withValues(alpha: 0.7)), borderRadius: BorderRadius.circular(6)),
+                    child: Text(_v('badge').toUpperCase(),
+                        maxLines: 1,
+                        style: const TextStyle(fontSize: 9, letterSpacing: 1.3, color: OnArt.badge, fontWeight: FontWeight.w700)),
+                  ),
+                const SizedBox(height: 6),
+                Text(_v('title'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: serifStyle(compact ? 22 : 26, height: 1.05, color: OnArt.title)),
+                const SizedBox(height: 4),
+                Text(_v('subtitle'),
+                    maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: OnArt.sub)),
+                if (cta.isNotEmpty && !compact) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(color: OnArt.button, borderRadius: BorderRadius.circular(7)),
+                    child: Text(cta, style: const TextStyle(color: OnArt.onButton, fontSize: 12, fontWeight: FontWeight.w800)),
+                  ),
+                ],
+              ]),
+            ),
+          ),
+        ),
+      );
+    }
     return Container(
       height: compact ? 150 : 190,
       padding: const EdgeInsets.all(18),

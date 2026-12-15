@@ -52,6 +52,7 @@ flutter:
     - assets/data/
     - assets/images/
     - assets/products/
+    - assets/banners/
   fonts:
     - family: Cormorant
       fonts:

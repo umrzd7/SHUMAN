@@ -54,6 +54,17 @@ class BannerKit {
   };
 
   static IconData icon(String? name) => _icons[name] ?? Icons.campaign_outlined;
+
+  /// Расми баннер: акси худи админ (image_url) ё расми тайёри шаблон (assets/banners/<id>.jpg).
+  static String? artFor(Map row) {
+    final img = '${row['image_url'] ?? ''}'.trim();
+    if (img.startsWith('http')) return img;
+    final t = '${row['template'] ?? ''}';
+    if (templates.any((x) => x.id == t)) return 'assets/banners/$t.jpg';
+    return null;
+  }
+
+  static String templateArt(String id) => 'assets/banners/$id.jpg';
   static List<String> get iconNames => _icons.keys.toList();
 }
 
@@ -105,5 +116,47 @@ class BannerTemplate {
       }
     }
     return row;
+  }
+}
+
+
+/// Рангҳои матн дар болои расми баннер (расм ҳамеша торик аст — дар ҳар ду мавзӯъ равшан менависем).
+class OnArt {
+  static const title = Color(0xFFF7F1E6);
+  static const sub = Color(0xFFDCCFBC);
+  static const badge = Color(0xFFE9C988);
+  static const button = Color(0xFFE2B66A);
+  static const onButton = Color(0xFF1A130C);
+}
+
+/// Баннер бо расм: расм пурра, тарафи чап нарм торик (матн ҳамеша хонда мешавад).
+class BannerCanvas extends StatelessWidget {
+  final String art;
+  final Widget child;
+  final BorderRadius radius;
+  const BannerCanvas({super.key, required this.art, required this.child, this.radius = const BorderRadius.all(Radius.circular(14))});
+
+  @override
+  Widget build(BuildContext context) {
+    final img = art.startsWith('http')
+        ? Image.network(art, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFF1A140E)))
+        : Image.asset(art, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFF1A140E)));
+    return ClipRRect(
+      borderRadius: radius,
+      child: Stack(fit: StackFit.expand, children: [
+        img,
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              stops: [0, 0.55, 1],
+              colors: [Color(0xB0080604), Color(0x55080604), Color(0x00080604)],
+            ),
+          ),
+        ),
+        child,
+      ]),
+    );
   }
 }

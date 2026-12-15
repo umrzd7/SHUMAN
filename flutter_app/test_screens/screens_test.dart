@@ -349,6 +349,13 @@ void main() {
   testWidgets('31 admin banners', (t) => shot(t, '31_admin_banners', const AdminBanners(), height: 1200));
   testWidgets('32 admin settings', (t) => shot(t, '32_admin_settings', const AdminSettings(), height: 1700));
   testWidgets('33 admin errors', (t) => shot(t, '33_admin_errors', const AdminErrors()));
+  testWidgets('39 banner templates', (t) => shot(t, '39_banner_templates', const AdminBanners(), height: 2400, act: (t) async {
+        await t.tap(find.byType(FloatingActionButton));
+        for (var i = 0; i < 6; i++) {
+          await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+          await t.pump(const Duration(milliseconds: 300));
+        }
+      }));
   testWidgets('37 admin report', (t) => shot(t, '37_admin_report', const AdminReport(), height: 1700));
   testWidgets('38 light admin home', (t) => shot(t, '38_light_admin_home', const AdminHome(), height: 1300, light: true));
   testWidgets('35 admin staff', (t) => shot(t, '35_admin_staff', const AdminStaff(), height: 1300));

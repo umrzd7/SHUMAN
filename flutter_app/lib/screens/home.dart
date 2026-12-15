@@ -101,6 +101,7 @@ class HomeTab extends StatelessWidget {
         sub: loc(b, 'subtitle'),
         cta: loc(b, 'cta').isNotEmpty ? loc(b, 'cta') : (loc(b, 'cta_label').isNotEmpty ? loc(b, 'cta_label') : 'Дидан'),
         image: '${b['image_url'] ?? ''}',
+        art: BannerKit.artFor(b),
         colors: BannerKit.styles['${b['style'] ?? ''}'],
         product: s.products.isEmpty ? null : s.products[out.length % s.products.length],
         onTap: () {
@@ -132,6 +133,7 @@ class HomeTab extends StatelessWidget {
         title: 'То −${sale.first.discount}%\nбарои ${sale.length} маҳсулот',
         sub: 'Нархҳои махсус — то тамом шудани захира.',
         cta: 'Дидан',
+        art: BannerKit.templateArt('big_sale'),
         product: sale.first,
         onTap: () => s.openCategory('all', 'sale'),
       ));
@@ -143,6 +145,7 @@ class HomeTab extends StatelessWidget {
         title: 'Ройгон\nдар ${z.name}',
         sub: 'Ҳангоми фармоиш аз ${money(z.freeFrom)}. Пардохт — ҳангоми гирифтан.',
         cta: 'Каталог',
+        art: BannerKit.templateArt('free_delivery'),
         product: s.products.where((p) => p.category == 'jackets').firstOrNull,
         onTap: () => s.openCategory('all'),
       ));
@@ -235,6 +238,7 @@ class _RoundIcon extends StatelessWidget {
 
 class _Slide {
   final String badge, title, sub, cta, image;
+  final String? art; // расми пурраи баннер (шаблон ё акси админ)
   final List<Color>? colors; // ранги баннери админ (Наврӯз — заъфаронӣ ва ғ.)
   final Product? product;
   final VoidCallback onTap;
@@ -244,6 +248,7 @@ class _Slide {
     required this.sub,
     required this.cta,
     this.image = '',
+    this.art,
     this.colors,
     this.product,
     required this.onTap,
@@ -318,7 +323,80 @@ class _HeroState extends State<_Hero> {
     ]);
   }
 
+  /// Баннер бо расм: матн дар чап, ранги матн ҳамеша равшан (расм торик аст).
+  Widget _artSlide(_Slide s) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      child: Pressable(
+        scale: 0.98,
+        onTap: s.onTap,
+        child: Sheen(
+          radius: BorderRadius.circular(14),
+          every: const Duration(seconds: 5),
+          child: BannerCanvas(
+            art: s.art!,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+              child: LayoutBuilder(
+                builder: (context, box) => Align(
+                  alignment: Alignment.centerLeft,
+                  child: SizedBox(
+                    width: box.maxWidth * 0.64,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: SizedBox(
+                        width: box.maxWidth * 0.64,
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                          if (s.badge.isNotEmpty)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: const Color(0x33000000),
+                                border: Border.all(color: OnArt.badge.withValues(alpha: 0.7)),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(tr(s.badge).toUpperCase(),
+                                  maxLines: 1,
+                                  style: const TextStyle(
+                                      fontSize: 10, letterSpacing: 1.4, color: OnArt.badge, fontWeight: FontWeight.w700)),
+                            ),
+                          const SizedBox(height: 10),
+                          Text(tr(s.title),
+                              maxLines: 3,
+                              style: serifStyle(29, height: 1.04, color: OnArt.title).copyWith(
+                                  shadows: const [Shadow(color: Color(0x99000000), blurRadius: 12)])),
+                          const SizedBox(height: 6),
+                          Text(tr(s.sub),
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12.5, color: OnArt.sub, height: 1.35)),
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                            decoration: BoxDecoration(color: OnArt.button, borderRadius: BorderRadius.circular(8)),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              Text(tr(s.cta),
+                                  style: const TextStyle(color: OnArt.onButton, fontSize: 13, fontWeight: FontWeight.w800)),
+                              const SizedBox(width: 6),
+                              const Icon(Icons.arrow_forward_rounded, color: OnArt.onButton, size: 16),
+                            ]),
+                          ),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _slide(_Slide s, int i) {
+    if (s.art != null) return _artSlide(s);
     final g = C.tones(s.colors ?? heroGradients[i % heroGradients.length]);
     final img = s.image.isNotEmpty ? s.image : s.product?.image();
     return Padding(
