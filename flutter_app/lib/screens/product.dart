@@ -78,7 +78,7 @@ class _ProductScreenState extends State<ProductScreen> {
               onPressed: () => Navigator.pop(context),
             ),
           ),
-          title: Text(Catalog.categoryName(p.category), style: const TextStyle(fontSize: 14, color: C.sub)),
+          title: Text(Catalog.categoryName(p.category), style: TextStyle(fontSize: 14, color: C.sub)),
           actions: [Padding(padding: const EdgeInsets.only(right: 12), child: FavButton(p.id, size: 40))],
         ),
         SliverToBoxAdapter(
@@ -104,7 +104,7 @@ class _ProductScreenState extends State<ProductScreen> {
             FadeIn(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(Catalog.categoryName(p.category).toUpperCase(),
-                    style: const TextStyle(fontSize: 11, letterSpacing: 1.6, color: C.primary, fontWeight: FontWeight.w600)),
+                    style: TextStyle(fontSize: 11, letterSpacing: 1.6, color: C.primary, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 6),
                 Text(tr(p.name), style: serifStyle(32, height: 1.1)),
                 const SizedBox(height: 6),
@@ -115,7 +115,7 @@ class _ProductScreenState extends State<ProductScreen> {
             Row(children: [
               T('Ранг', style: const TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(width: 8),
-              Text(Catalog.colorName(_color), style: const TextStyle(color: C.sub, fontSize: 13)),
+              Text(Catalog.colorName(_color), style: TextStyle(color: C.sub, fontSize: 13)),
             ]),
             const SizedBox(height: 10),
             Wrap(spacing: 12, children: [
@@ -146,8 +146,8 @@ class _ProductScreenState extends State<ProductScreen> {
               Expanded(child: T('Андоза', style: const TextStyle(fontWeight: FontWeight.w700))),
               TextButton.icon(
                 onPressed: () => _sizeGuide(context, p),
-                icon: const Icon(Icons.straighten_rounded, size: 16, color: C.primary),
-                label: T('Ҷадвали андозаҳо', style: const TextStyle(color: C.primary, fontSize: 13)),
+                icon: Icon(Icons.straighten_rounded, size: 16, color: C.primary),
+                label: T('Ҷадвали андозаҳо', style: TextStyle(color: C.primary, fontSize: 13)),
               ),
             ]),
             const SizedBox(height: 4),
@@ -207,7 +207,7 @@ class _ProductScreenState extends State<ProductScreen> {
               child: Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: _sizeHint
-                    ? T('Аввал андозаро интихоб кунед', style: const TextStyle(color: C.danger, fontSize: 12))
+                    ? T('Аввал андозаро интихоб кунед', style: TextStyle(color: C.danger, fontSize: 12))
                     : _stockHint(stock, p),
               ),
             ),
@@ -219,7 +219,7 @@ class _ProductScreenState extends State<ProductScreen> {
               const SizedBox(height: 18),
               T('Тавсиф', style: const TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
-              Text(tr(p.desc), style: const TextStyle(color: C.sub, fontSize: 14, height: 1.5)),
+              Text(tr(p.desc), style: TextStyle(color: C.sub, fontSize: 14, height: 1.5)),
             ],
             const SizedBox(height: 18),
             CardBox(
@@ -254,7 +254,7 @@ class _ProductScreenState extends State<ProductScreen> {
       bottomNavigationBar: SafeArea(
         child: Container(
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             color: C.surface,
             borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
             boxShadow: [BoxShadow(color: C.shadow, blurRadius: 20, offset: Offset(0, -4))],
@@ -264,7 +264,7 @@ class _ProductScreenState extends State<ProductScreen> {
                   Expanded(
                     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                       T('Ҳоло тамом шуд', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-                      T('Пурсед — кай боз меояд', style: const TextStyle(color: C.sub, fontSize: 12)),
+                      T('Пурсед — кай боз меояд', style: TextStyle(color: C.sub, fontSize: 12)),
                     ]),
                   ),
                   const SizedBox(width: 12),
@@ -318,12 +318,12 @@ class _ProductScreenState extends State<ProductScreen> {
   Widget _stockHint(Map<String, int>? stock, Product p) {
     if (stock == null) return const SizedBox(height: 0);
     if (p.sizes.every((z) => (stock['$_color|$z'] ?? 0) <= 0)) {
-      return T('Ин ранг ҳоло тамом шуд', style: const TextStyle(color: C.danger, fontSize: 12));
+      return T('Ин ранг ҳоло тамом шуд', style: TextStyle(color: C.danger, fontSize: 12));
     }
     if (_size == null) {
       // шарҳ танҳо агар ягон андозаи ин ранг воқеан тамом шуда бошад
       return p.sizes.any((z) => (stock['$_color|$z'] ?? 0) <= 0)
-          ? T('Хатзада — тамом шуд', style: const TextStyle(color: C.sub, fontSize: 12))
+          ? T('Хатзада — тамом шуд', style: TextStyle(color: C.sub, fontSize: 12))
           : const SizedBox(width: double.infinity);
     }
     final n = stock['$_color|$_size'] ?? 0;
@@ -477,29 +477,113 @@ class _FullScreen extends StatefulWidget {
   State<_FullScreen> createState() => _FullScreenState();
 }
 
-class _FullScreenState extends State<_FullScreen> {
+class _FullScreenState extends State<_FullScreen> with SingleTickerProviderStateMixin {
   late final _pc = PageController(initialPage: widget.initial);
   late int _i = widget.initial;
+  final _tc = <int, TransformationController>{};
+  bool _zoomed = false;
+  double _drag = 0; // кашидан ба поён — пӯшидан
+  Offset _tapAt = Offset.zero;
+  late final AnimationController _zoomAnim =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 240));
+  Animation<Matrix4>? _zoomTween;
+
+  TransformationController _ctl(int i) => _tc.putIfAbsent(i, () {
+        final c = TransformationController();
+        c.addListener(() {
+          final z = c.value.getMaxScaleOnAxis() > 1.01;
+          if (z != _zoomed && i == _i) setState(() => _zoomed = z);
+        });
+        return c;
+      });
+
+  @override
+  void initState() {
+    super.initState();
+    _zoomAnim.addListener(() {
+      final t = _zoomTween;
+      if (t != null) _ctl(_i).value = t.value;
+    });
+  }
 
   @override
   void dispose() {
     _pc.dispose();
+    _zoomAnim.dispose();
+    for (final c in _tc.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
+  /// Ду бор зарба — калон (2.5×) дар ҳамон ҷо ё баргаштан ба андозаи аслӣ.
+  void _doubleTap() {
+    final c = _ctl(_i);
+    final Matrix4 end;
+    if (c.value.getMaxScaleOnAxis() > 1.01) {
+      end = Matrix4.identity();
+    } else {
+      const k = 2.5;
+      end = Matrix4.identity()
+        ..translateByDouble(-_tapAt.dx * (k - 1), -_tapAt.dy * (k - 1), 0, 1)
+        ..scaleByDouble(k, k, 1, 1);
+    }
+    _zoomTween = Matrix4Tween(begin: c.value, end: end).animate(CurvedAnimation(parent: _zoomAnim, curve: ease));
+    _zoomAnim.forward(from: 0);
+    HapticFeedback.selectionClick();
+  }
+
+  void _go(int i) => _pc.animateToPage(i, duration: normal, curve: ease);
+
   @override
   Widget build(BuildContext context) {
+    final imgs = widget.images;
+    final fade = (1 - (_drag.abs() / 400)).clamp(0.0, 1.0);
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: Colors.black.withValues(alpha: fade),
       body: Stack(children: [
-        PageView.builder(
-          controller: _pc,
-          itemCount: widget.images.length,
-          onPageChanged: (i) => setState(() => _i = i),
-          itemBuilder: (_, i) => InteractiveViewer(
-            minScale: 1,
-            maxScale: 4,
-            child: Center(child: ProductImage(widget.images[i], fit: BoxFit.contain)),
+        GestureDetector(
+          // кашидан ба боло/поён (вақте калон нест) — экран пӯшида мешавад
+          onVerticalDragUpdate: _zoomed ? null : (d) => setState(() => _drag += d.delta.dy),
+          onVerticalDragEnd: _zoomed
+              ? null
+              : (d) {
+                  if (_drag.abs() > 120 || (d.primaryVelocity ?? 0).abs() > 900) {
+                    Navigator.pop(context);
+                  } else {
+                    setState(() => _drag = 0);
+                  }
+                },
+          child: AnimatedContainer(
+            duration: _drag == 0 ? normal : Duration.zero,
+            curve: ease,
+            transform: Matrix4.translationValues(0, _drag, 0),
+            child: PageView.builder(
+              controller: _pc,
+              physics: _zoomed ? const NeverScrollableScrollPhysics() : const BouncingScrollPhysics(),
+              itemCount: imgs.length,
+              onPageChanged: (i) {
+                _ctl(_i).value = Matrix4.identity(); // саҳифаи пешина ба андозаи аслӣ
+                setState(() {
+                  _i = i;
+                  _zoomed = false;
+                });
+              },
+              itemBuilder: (_, i) => GestureDetector(
+                onDoubleTapDown: (d) => _tapAt = d.localPosition,
+                onDoubleTap: _doubleTap,
+                child: InteractiveViewer(
+                  transformationController: _ctl(i),
+                  minScale: 1,
+                  maxScale: 5,
+                  child: Center(
+                    child: i == widget.initial
+                        ? Hero(tag: '${widget.heroTag}-full', child: ProductImage(imgs[i], fit: BoxFit.contain))
+                        : ProductImage(imgs[i], fit: BoxFit.contain),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
         SafeArea(
@@ -512,12 +596,68 @@ class _FullScreenState extends State<_FullScreen> {
                 icon: const Icon(Icons.close_rounded, color: Colors.white),
               ),
               const Spacer(),
-              if (widget.images.length > 1)
-                Text('${_i + 1} / ${widget.images.length}', style: const TextStyle(color: Colors.white70)),
-              const SizedBox(width: 12),
+              if (imgs.length > 1)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(color: Colors.white12, borderRadius: BorderRadius.circular(20)),
+                  child: Text('${_i + 1} / ${imgs.length}',
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                ),
+              const SizedBox(width: 8),
             ]),
           ),
         ),
+        // аксҳои хурд дар поён — бо як зарба ба акси дилхоҳ
+        if (imgs.length > 1)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: SafeArea(
+              top: false,
+              child: AnimatedOpacity(
+                duration: normal,
+                opacity: _zoomed ? 0 : fade,
+                child: SizedBox(
+                  height: 76,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                    itemCount: imgs.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 8),
+                    itemBuilder: (_, j) => GestureDetector(
+                      onTap: () => _go(j),
+                      child: AnimatedContainer(
+                        duration: normal,
+                        width: 52,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: j == _i ? C.primary : Colors.white24, width: j == _i ? 2 : 1),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Opacity(opacity: j == _i ? 1 : 0.6, child: ProductImage(imgs[j])),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (imgs.length == 1 || !_zoomed)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: imgs.length > 1 ? 92 : 24,
+            child: SafeArea(
+              top: false,
+              child: AnimatedOpacity(
+                duration: normal,
+                opacity: _zoomed ? 0 : 0.7 * fade,
+                child: Text(tr('Ду бор зарба — калон · ба поён кашед — пӯшидан'),
+                    textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+              ),
+            ),
+          ),
       ]),
     );
   }
@@ -547,7 +687,7 @@ class _VideoButton extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [Color(0xFF2E1F10), Color(0xFF6E472B)]),
+            gradient: LinearGradient(colors: C.tones(const [Color(0xFF2E1F10), Color(0xFF6E472B)])),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: C.borderFocus),
           ),
@@ -555,17 +695,17 @@ class _VideoButton extends StatelessWidget {
             Container(
               width: 46,
               height: 46,
-              decoration: const BoxDecoration(color: C.primary, shape: BoxShape.circle),
-              child: const Icon(Icons.play_arrow_rounded, color: C.onPrimary, size: 30),
+              decoration: BoxDecoration(color: C.primary, shape: BoxShape.circle),
+              child: Icon(Icons.play_arrow_rounded, color: C.onPrimary, size: 30),
             ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 T('Видеоро тамошо кунед', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                if (_source.isNotEmpty) Text(_source, style: const TextStyle(color: C.sub, fontSize: 12)),
+                if (_source.isNotEmpty) Text(_source, style: TextStyle(color: C.sub, fontSize: 12)),
               ]),
             ),
-            const Icon(Icons.open_in_new_rounded, color: C.primary, size: 20),
+            Icon(Icons.open_in_new_rounded, color: C.primary, size: 20),
           ]),
         ),
       ),

@@ -89,10 +89,10 @@ class _CartTabState extends State<CartTab> {
     return ListView(padding: const EdgeInsets.fromLTRB(18, 14, 18, 120), children: [
       Row(children: [
         Expanded(child: T('Сабад', style: serifStyle(32))),
-        Text('${s.cartCount} ${tr('дона')}', style: const TextStyle(color: C.sub)),
+        Text('${s.cartCount} ${tr('дона')}', style: TextStyle(color: C.sub)),
       ]),
       const SizedBox(height: 4),
-      T('Барои нест кардан маҳсулотро ба чап кашед', style: const TextStyle(fontSize: 12, color: C.sub)),
+      T('Барои нест кардан маҳсулотро ба чап кашед', style: TextStyle(fontSize: 12, color: C.sub)),
       const SizedBox(height: 14),
       for (final (i, item) in s.cart.indexed)
         Padding(
@@ -107,7 +107,7 @@ class _CartTabState extends State<CartTab> {
             onSubmitted: (_) => _applyPromo(),
             decoration: InputDecoration(
               hintText: tr('Рамзи тахфиф'),
-              prefixIcon: const Icon(Icons.local_offer_outlined, color: C.sub),
+              prefixIcon: Icon(Icons.local_offer_outlined, color: C.sub),
               errorText: _promoError,
               errorMaxLines: 2,
             ),
@@ -136,10 +136,10 @@ class _CartTabState extends State<CartTab> {
             Align(
               alignment: Alignment.centerLeft,
               child: Text(tr('Боз ${money(leftFree)} — ва расонидан дар $city ройгон мешавад'),
-                  style: const TextStyle(fontSize: 12, color: C.primary)),
+                  style: TextStyle(fontSize: 12, color: C.primary)),
             ),
           ],
-          const Divider(height: 26, color: C.border),
+          Divider(height: 26, color: C.border),
           Row(children: [
             Expanded(child: T('Ҳамагӣ', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
             TweenAnimationBuilder<double>(
@@ -153,7 +153,7 @@ class _CartTabState extends State<CartTab> {
       ),
       const SizedBox(height: 10),
       T('Ҳадди аксар 5 дона аз ҳар маҳсулот. Нархи ниҳоиро сервер ҳангоми фармоиш тасдиқ мекунад.',
-          style: const TextStyle(fontSize: 12, color: C.sub)),
+          style: TextStyle(fontSize: 12, color: C.sub)),
       const SizedBox(height: 14),
       Sheen(
         radius: BorderRadius.circular(8),
@@ -162,9 +162,9 @@ class _CartTabState extends State<CartTab> {
     ]);
   }
 
-  Widget _row(String a, String b, {Color color = C.text}) => Row(children: [
-        Expanded(child: Text(tr(a), style: const TextStyle(color: C.sub, fontSize: 14))),
-        Text(b, style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w600)),
+  Widget _row(String a, String b, {Color? color}) => Row(children: [
+        Expanded(child: Text(tr(a), style: TextStyle(color: C.sub, fontSize: 14))),
+        Text(b, style: TextStyle(color: color ?? C.text, fontSize: 14, fontWeight: FontWeight.w600)),
       ]);
 }
 
@@ -216,7 +216,7 @@ class _CartRow extends StatelessWidget {
                 ),
                 GestureDetector(
                   onTap: () => s.setQty(item, 0),
-                  child: const Padding(padding: EdgeInsets.all(4), child: Icon(Icons.close_rounded, size: 18, color: C.sub)),
+                  child: Padding(padding: EdgeInsets.all(4), child: Icon(Icons.close_rounded, size: 18, color: C.sub)),
                 ),
               ]),
               const SizedBox(height: 4),
@@ -230,12 +230,12 @@ class _CartRow extends StatelessWidget {
                       border: Border.all(color: C.border)),
                 ),
                 const SizedBox(width: 6),
-                Text('${Catalog.colorName(item.color)} · ${item.size}', style: const TextStyle(fontSize: 12, color: C.sub)),
+                Text('${Catalog.colorName(item.color)} · ${item.size}', style: TextStyle(fontSize: 12, color: C.sub)),
               ]),
               if (s.soldOut(p.id))
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: T('Тамом шуд — аз сабад хориҷ кунед', style: const TextStyle(fontSize: 12, color: C.danger)),
+                  child: T('Тамом шуд — аз сабад хориҷ кунед', style: TextStyle(fontSize: 12, color: C.danger)),
                 ),
               const SizedBox(height: 10),
               Row(children: [
@@ -409,30 +409,30 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ]),
           _section(Icons.payments_outlined, 'Тарзи пардохт', [
             Row(children: [
-              const Icon(Icons.radio_button_checked, color: C.primary),
+              Icon(Icons.radio_button_checked, color: C.primary),
               const SizedBox(width: 10),
               Expanded(child: T('Пардохти нақд ҳангоми гирифтан')),
             ]),
           ]),
           Row(children: [
-            const Icon(Icons.verified_user_outlined, size: 16, color: C.sub),
+            Icon(Icons.verified_user_outlined, size: 16, color: C.sub),
             const SizedBox(width: 8),
             Expanded(
                 child: T('Пас аз фармоиш менеҷери мо барои тасдиқ занг мезанад.',
-                    style: const TextStyle(fontSize: 12, color: C.sub))),
+                    style: TextStyle(fontSize: 12, color: C.sub))),
           ]),
         ]),
       ),
       bottomNavigationBar: SafeArea(
         child: Container(
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             color: C.surface,
             borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           ),
           child: Row(children: [
             Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              T('Ҳамагӣ', style: const TextStyle(fontSize: 12, color: C.sub)),
+              T('Ҳамагӣ', style: TextStyle(fontSize: 12, color: C.sub)),
               Text(money(st.totalFor(_city)), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
             ]),
             const SizedBox(width: 16),
@@ -457,9 +457,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         ),
       );
 
-  Widget _line(String a, String b, [Color c = C.text]) => Row(children: [
-        Expanded(child: Text(tr(a), style: const TextStyle(color: C.sub, fontSize: 14))),
-        Text(b, style: TextStyle(color: c, fontSize: 14, fontWeight: FontWeight.w600)),
+  Widget _line(String a, String b, [Color? c]) => Row(children: [
+        Expanded(child: Text(tr(a), style: TextStyle(color: C.sub, fontSize: 14))),
+        Text(b, style: TextStyle(color: c ?? C.text, fontSize: 14, fontWeight: FontWeight.w600)),
       ]);
 }
 
@@ -491,7 +491,7 @@ class SuccessScreen extends StatelessWidget {
                   border: Border.all(color: C.primary, width: 1.5),
                   boxShadow: [BoxShadow(color: C.primary.withValues(alpha: 0.35), blurRadius: 40, spreadRadius: 2)],
                 ),
-                child: const Icon(Icons.check_rounded, size: 64, color: C.primary),
+                child: Icon(Icons.check_rounded, size: 64, color: C.primary),
               ),
             ),
             const SizedBox(height: 24),
@@ -499,13 +499,13 @@ class SuccessScreen extends StatelessWidget {
             const SizedBox(height: 8),
             FadeIn(
               index: 2,
-              child: Text('№ $number', style: const TextStyle(fontSize: 18, color: C.primary, fontWeight: FontWeight.w700)),
+              child: Text('№ $number', style: TextStyle(fontSize: 18, color: C.primary, fontWeight: FontWeight.w700)),
             ),
             const SizedBox(height: 12),
             FadeIn(
               index: 3,
               child: T('Менеҷери мо ба зудӣ барои тасдиқ занг мезанад. Ҳолати фармоишро дар «Фармоишҳои ман» бинед.',
-                  style: const TextStyle(color: C.sub), align: TextAlign.center),
+                  style: TextStyle(color: C.sub), align: TextAlign.center),
             ),
             const SizedBox(height: 30),
             PrimaryButton('Фармоишҳои ман', () => Navigator.pushReplacementNamed(context, '/orders'),

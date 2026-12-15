@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show Brightness, PlatformDispatcher;
 
 import 'package:flutter/foundation.dart' hide Category;
 import 'package:flutter/services.dart';
@@ -11,6 +12,8 @@ import 'package:uuid/uuid.dart';
 import 'config.dart';
 import 'i18n.dart';
 import 'models.dart';
+import 'notify.dart';
+import 'theme.dart';
 
 SupabaseClient get db => Supabase.instance.client;
 
@@ -61,6 +64,50 @@ class Store extends ChangeNotifier {
   String catTag = '';
   String catQuery = '';
 
+  /// Мавзӯъ: dark | light | system. [onTheme] — main.dart тамоми барномаро аз нав мекашад.
+  String themeMode = 'dark';
+  void Function()? onTheme;
+
+  void applyTheme() {
+    final sysLight = PlatformDispatcher.instance.platformBrightness == Brightness.light;
+    C.apply(light: themeMode == 'light' || (themeMode == 'system' && sysLight));
+  }
+
+  Future<void> setThemeMode(String m) async {
+    if (!themeNames.containsKey(m)) return;
+    themeMode = m;
+    await _prefs.setString('theme', m);
+    applyTheme();
+    onTheme?.call();
+    notifyListeners();
+  }
+
+  /// Ҷустуҷӯҳои охирин (то 8) ва дархости «майдони ҷустуҷӯро кушо» аз саҳифаи асосӣ.
+  List<String> recentSearches = [];
+  final searchFocus = ValueNotifier<int>(0);
+
+  void addRecentSearch(String q) {
+    q = q.trim();
+    if (q.length < 2) return;
+    recentSearches = [q, ...recentSearches.where((x) => x.toLowerCase() != q.toLowerCase())].take(8).toList();
+    _prefs.setString('search.recent', jsonEncode(recentSearches));
+    notifyListeners();
+  }
+
+  void clearRecentSearches() {
+    recentSearches = [];
+    _prefs.remove('search.recent');
+    notifyListeners();
+  }
+
+  void openSearch() {
+    catCategory = 'all';
+    catTag = '';
+    goTab(1);
+    searchFocus.value++;
+    notifyListeners();
+  }
+
   void goTab(int i) {
     if (tab.value != i) HapticFeedback.selectionClick();
     tab.value = i;
@@ -99,6 +146,9 @@ class Store extends ChangeNotifier {
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
     I18n.setLang(_prefs.getString('lang') ?? 'tg');
+    themeMode = _prefs.getString('theme') ?? 'dark';
+    if (!themeNames.containsKey(themeMode)) themeMode = 'dark';
+    applyTheme();
     final cats = _cachedList('cache.categories');
     if (cats != null) Catalog.setCategories(cats);
     stockTotal = _cachedMap('cache.stock')?.map((k, v) => MapEntry(k, asInt(v))) ?? {};
@@ -113,6 +163,9 @@ class Store extends ChangeNotifier {
       i.qty = i.qty.clamp(1, AppConfig.maxQty);
     }
     favs = List<String>.from(jsonDecode(_prefs.getString('favs') ?? '[]') as List);
+    try {
+      recentSearches = List<String>.from(jsonDecode(_prefs.getString('search.recent') ?? '[]') as List);
+    } catch (_) {}
     promo = _prefs.getString('promo') ?? '';
     try {
       final p = await _secure.read(key: 'shuman.profile');
@@ -576,6 +629,11 @@ class Store extends ChangeNotifier {
     unawaited(loadOrders());
     unawaited(refreshUnread());
     _startRealtime();
+    // хабар дар телефон, вақте барнома баста аст
+    unawaited(PhoneNotify.enable(() async {
+      final t = await db.rpc('register_device', params: {'p_platform': 'android'});
+      return t == null ? null : '$t';
+    }));
     notifyListeners();
   }
 
@@ -623,9 +681,11 @@ class Store extends ChangeNotifier {
   /// «Тоза кардани маълумоти дастгоҳ»: сабад, дӯстдошта, рамз, забон ва кеш. Ҳисоб ва фармоишҳо дар сервер мемонанд.
   Future<void> clearDevice() async {
     favs = [];
+    recentSearches = [];
     clearCart();
     for (final k in [
-      'favs', 'cart', 'promo', 'lang', 'cache.products', 'cache.zones', 'cache.settings', 'cache.banners', 'cache.stock'
+      'favs', 'cart', 'promo', 'lang', 'cache.products', 'cache.zones', 'cache.settings', 'cache.banners', 'cache.stock',
+      'search.recent'
     ]) {
       await _prefs.remove(k);
     }
@@ -636,6 +696,7 @@ class Store extends ChangeNotifier {
 
   /// Баромадан: сабад ва дӯстдошта ҳам тоза мешаванд (дар телефони умумӣ шахси дигар намебинад).
   Future<void> signOut() async {
+    await PhoneNotify.disable();
     try {
       await db.auth.signOut();
     } catch (_) {}

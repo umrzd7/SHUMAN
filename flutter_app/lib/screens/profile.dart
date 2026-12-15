@@ -22,7 +22,7 @@ class ProfileTab extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [Color(0xFF2A2016), Color(0xFF4A3420)]),
+            gradient: LinearGradient(colors: C.tones(const [Color(0xFF2A2016), Color(0xFF4A3420)])),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: C.borderFocus),
           ),
@@ -35,14 +35,14 @@ class ProfileTab extends StatelessWidget {
               child: s.loggedIn && name.isNotEmpty
                   ? Text(name.characters.first.toUpperCase(),
                       style: serifStyle(28, color: C.onPrimary))
-                  : const Icon(Icons.person, color: C.onPrimary),
+                  : Icon(Icons.person, color: C.onPrimary),
             ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(s.loggedIn ? (name.isEmpty ? tr('Корбар') : name) : tr('Меҳмон'), style: serifStyle(22)),
                 Text(s.loggedIn ? s.email : tr('Барои харид ворид шавед ё маълумотро пур кунед'),
-                    maxLines: 2, style: const TextStyle(fontSize: 12, color: C.sub)),
+                    maxLines: 2, style: TextStyle(fontSize: 12, color: C.sub)),
               ]),
             ),
             if (!s.loggedIn)
@@ -76,6 +76,8 @@ class ProfileTab extends StatelessWidget {
       _group('Барнома', [
         _row(context, Icons.language_rounded, 'Забон', I18n.langs.firstWhere((l) => l.$1 == I18n.lang).$2,
             () => _langSheet(context)),
+        _row(context, C.light ? Icons.light_mode_outlined : Icons.dark_mode_outlined, 'Мавзӯъ',
+            tr(themeNames[s.themeMode] ?? ''), () => _themeSheet(context)),
         _row(context, Icons.straighten_rounded, 'Ҷадвали андозаҳо', null, () => showSizeGuide(context)),
         _row(context, Icons.info_outline_rounded, 'Дар бораи SHUMAN', null, () => _about(context, s)),
         _row(context, Icons.privacy_tip_outlined, 'Сиёсати махфият', null,
@@ -104,7 +106,7 @@ class ProfileTab extends StatelessWidget {
       const SizedBox(height: 18),
       Center(
         child: Text('© 2026 SHUMAN · v${AppConfig.version}',
-            style: const TextStyle(fontSize: 11, color: C.muted, letterSpacing: 1)),
+            style: TextStyle(fontSize: 11, color: C.muted, letterSpacing: 1)),
       ),
     ]);
   }
@@ -123,16 +125,16 @@ class ProfileTab extends StatelessWidget {
               height: 96,
               padding: const EdgeInsets.all(22),
               decoration: BoxDecoration(color: C.surface2, shape: BoxShape.circle, border: Border.all(color: C.borderFocus)),
-              child: Image.asset('assets/images/logo_light.png'),
+              child: Image.asset(C.logo),
             ),
             const SizedBox(height: 12),
             Text('SHUMAN', style: serifStyle(32).copyWith(letterSpacing: 6)),
             const SizedBox(height: 12),
-            Text(tr(s.setting('about_text')), textAlign: TextAlign.center, style: const TextStyle(color: C.sub, height: 1.55)),
+            Text(tr(s.setting('about_text')), textAlign: TextAlign.center, style: TextStyle(color: C.sub, height: 1.55)),
             const SizedBox(height: 16),
             SocialRow(s),
             const SizedBox(height: 14),
-            Text('v${AppConfig.version}', style: const TextStyle(color: C.muted, fontSize: 12)),
+            Text('v${AppConfig.version}', style: TextStyle(color: C.muted, fontSize: 12)),
           ]),
         ),
       ),
@@ -146,10 +148,10 @@ class ProfileTab extends StatelessWidget {
         backgroundColor: C.surface,
         title: T('Тоза кардан?'),
         content: T('Сабад, дӯстдоштаҳо ва танзимоти ин дастгоҳ нест мешаванд. Фармоишҳо дар ҳисоби шумо мемонанд.',
-            style: const TextStyle(color: C.sub)),
+            style: TextStyle(color: C.sub)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: T('Не')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: T('Ҳа, тоза кун', style: const TextStyle(color: C.danger))),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: T('Ҳа, тоза кун', style: TextStyle(color: C.danger))),
         ],
       ),
     );
@@ -165,7 +167,7 @@ class ProfileTab extends StatelessWidget {
             Icon(ic, size: 18, color: C.primary),
             const SizedBox(height: 4),
             Text(v, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-            T(label, style: const TextStyle(fontSize: 11, color: C.sub)),
+            T(label, style: TextStyle(fontSize: 11, color: C.sub)),
           ]),
         ),
       );
@@ -177,7 +179,7 @@ class ProfileTab extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(left: 4, bottom: 8),
               child: Text(tr(title).toUpperCase(),
-                  style: const TextStyle(fontSize: 11, letterSpacing: 1.6, color: C.primary, fontWeight: FontWeight.w600)),
+                  style: TextStyle(fontSize: 11, letterSpacing: 1.6, color: C.primary, fontWeight: FontWeight.w600)),
             ),
           Container(
             decoration: BoxDecoration(
@@ -186,7 +188,7 @@ class ProfileTab extends StatelessWidget {
             child: Column(children: [
               for (var i = 0; i < rows.length; i++) ...[
                 rows[i],
-                if (i < rows.length - 1) const Divider(height: 1, color: C.border),
+                if (i < rows.length - 1) Divider(height: 1, color: C.border),
               ],
             ]),
           ),
@@ -212,16 +214,43 @@ class ProfileTab extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               T(title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: danger ? C.danger : C.text)),
               if (sub != null && sub.isNotEmpty)
-                Text(tr(sub), maxLines: 2, style: const TextStyle(fontSize: 12, color: C.sub)),
+                Text(tr(sub), maxLines: 2, style: TextStyle(fontSize: 12, color: C.sub)),
             ]),
           ),
           if (badge > 0)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(color: C.primary, borderRadius: BorderRadius.circular(10)),
-              child: Text('$badge', style: const TextStyle(color: C.onPrimary, fontSize: 12, fontWeight: FontWeight.w700)),
+              child: Text('$badge', style: TextStyle(color: C.onPrimary, fontSize: 12, fontWeight: FontWeight.w700)),
             ),
-          if (onTap != null) const Icon(Icons.chevron_right_rounded, color: C.sub),
+          if (onTap != null) Icon(Icons.chevron_right_rounded, color: C.sub),
+        ]),
+      ),
+    );
+  }
+
+  void _themeSheet(BuildContext context) {
+    final s = context.read<Store>();
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final (code, icon) in const [
+            ('dark', Icons.dark_mode_outlined),
+            ('light', Icons.light_mode_outlined),
+            ('system', Icons.brightness_auto_outlined),
+          ])
+            ListTile(
+              leading: Icon(icon, color: C.primary),
+              title: Text(tr(themeNames[code]!)),
+              trailing: s.themeMode == code ? Icon(Icons.check_rounded, color: C.primary) : null,
+              onTap: () {
+                Navigator.pop(context);
+                s.setThemeMode(code);
+              },
+            ),
+          const SizedBox(height: 12),
         ]),
       ),
     );
@@ -236,9 +265,9 @@ class ProfileTab extends StatelessWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           for (final (code, name, short) in I18n.langs)
             ListTile(
-              leading: Text(short, style: const TextStyle(color: C.primary, fontWeight: FontWeight.w800)),
+              leading: Text(short, style: TextStyle(color: C.primary, fontWeight: FontWeight.w800)),
               title: Text(name),
-              trailing: I18n.lang == code ? const Icon(Icons.check_rounded, color: C.primary) : null,
+              trailing: I18n.lang == code ? Icon(Icons.check_rounded, color: C.primary) : null,
               onTap: () {
                 s.setLang(code);
                 Navigator.pop(context);

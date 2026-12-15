@@ -41,12 +41,12 @@ class HomeTab extends StatelessWidget {
                 child: CardBox(
                   padding: const EdgeInsets.all(22),
                   child: Column(children: [
-                    const Icon(Icons.checkroom, color: C.primary, size: 40),
+                    Icon(Icons.checkroom, color: C.primary, size: 40),
                     const SizedBox(height: 10),
                     T('Коллексияи нав ба зудӣ', style: serifStyle(26), align: TextAlign.center),
                     const SizedBox(height: 6),
                     T('Ҳоло маҳсулот омода мешавад. Савол дошта бошед — ба мо нависед.',
-                        style: const TextStyle(color: C.sub), align: TextAlign.center),
+                        style: TextStyle(color: C.sub), align: TextAlign.center),
                     const SizedBox(height: 14),
                     GhostButton('Чат бо SHUMAN', () => Navigator.pushNamed(context, '/chat'),
                         icon: Icons.chat_bubble_outline_rounded),
@@ -161,26 +161,26 @@ class _Footer extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 28, 18, 0),
       child: Column(children: [
-        const Divider(color: C.border),
+        Divider(color: C.border),
         const SizedBox(height: 18),
         Text('SHUMAN', style: serifStyle(26).copyWith(letterSpacing: 6)),
         const SizedBox(height: 4),
-        T('Либоси мардона · Душанбе', style: const TextStyle(color: C.sub, fontSize: 12)),
+        T('Либоси мардона · Душанбе', style: TextStyle(color: C.sub, fontSize: 12)),
         const SizedBox(height: 16),
         SocialRow(s),
         const SizedBox(height: 14),
         Wrap(alignment: WrapAlignment.center, spacing: 4, children: [
           TextButton(
               onPressed: () => Navigator.pushNamed(context, '/page', arguments: 'privacy'),
-              child: T('Сиёсати махфият', style: const TextStyle(color: C.sub, fontSize: 12))),
+              child: T('Сиёсати махфият', style: TextStyle(color: C.sub, fontSize: 12))),
           TextButton(
               onPressed: () => Navigator.pushNamed(context, '/page', arguments: 'terms'),
-              child: T('Шартҳои истифода', style: const TextStyle(color: C.sub, fontSize: 12))),
+              child: T('Шартҳои истифода', style: TextStyle(color: C.sub, fontSize: 12))),
           TextButton(
               onPressed: () => Navigator.pushNamed(context, '/contacts'),
-              child: T('Тамос', style: const TextStyle(color: C.sub, fontSize: 12))),
+              child: T('Тамос', style: TextStyle(color: C.sub, fontSize: 12))),
         ]),
-        Text('© 2026 SHUMAN', style: const TextStyle(color: C.muted, fontSize: 11, letterSpacing: 1)),
+        Text('© 2026 SHUMAN', style: TextStyle(color: C.muted, fontSize: 11, letterSpacing: 1)),
       ]),
     );
   }
@@ -199,20 +199,17 @@ class _Header extends StatelessWidget {
           height: 44,
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(12)),
-          child: Image.asset('assets/images/logo_light.png'),
+          child: Image.asset(C.logo),
         ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            T(name.isEmpty ? 'Хуш омадед' : '${tr('Салом')}, $name', style: const TextStyle(fontSize: 13, color: C.sub)),
-            const Text('SHUMAN',
+            T(name.isEmpty ? 'Хуш омадед' : '${tr('Салом')}, $name', style: TextStyle(fontSize: 13, color: C.sub)),
+            Text('SHUMAN',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: C.text)),
           ]),
         ),
-        _RoundIcon(Icons.search_rounded, () {
-          s.catQuery = '';
-          s.goTab(1);
-        }),
+        _RoundIcon(Icons.search_rounded, s.openSearch),
       ]),
     );
   }
@@ -322,7 +319,7 @@ class _HeroState extends State<_Hero> {
   }
 
   Widget _slide(_Slide s, int i) {
-    final g = s.colors ?? heroGradients[i % heroGradients.length];
+    final g = C.tones(s.colors ?? heroGradients[i % heroGradients.length]);
     final img = s.image.isNotEmpty ? s.image : s.product?.image();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -361,7 +358,7 @@ class _HeroState extends State<_Hero> {
                       alignment: Alignment.centerLeft,
                       child: Text(tr(s.badge).toUpperCase(),
                           maxLines: 1,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 10, letterSpacing: 1.2, color: C.primary, fontWeight: FontWeight.w600)),
                     ),
                   ),
@@ -369,16 +366,16 @@ class _HeroState extends State<_Hero> {
                 Text(tr(s.title), maxLines: 3, style: serifStyle(28, height: 1.05)),
                 const SizedBox(height: 6),
                 Text(tr(s.sub),
-                    maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: C.sub)),
+                    maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: C.sub)),
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
                   decoration: BoxDecoration(color: C.primary, borderRadius: BorderRadius.circular(8)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     Text(tr(s.cta),
-                        style: const TextStyle(color: C.onPrimary, fontSize: 13, fontWeight: FontWeight.w700)),
+                        style: TextStyle(color: C.onPrimary, fontSize: 13, fontWeight: FontWeight.w700)),
                     const SizedBox(width: 6),
-                    const Icon(Icons.arrow_forward_rounded, color: C.onPrimary, size: 16),
+                    Icon(Icons.arrow_forward_rounded, color: C.onPrimary, size: 16),
                   ]),
                 ),
               ]),
@@ -431,13 +428,13 @@ class _Categories extends StatelessWidget {
                     color: C.photoBg,
                   ),
                   clipBehavior: Clip.antiAlias,
-                  child: p == null ? const Icon(Icons.checkroom, color: C.primary) : ProductImage(p.image()),
+                  child: p == null ? Icon(Icons.checkroom, color: C.primary) : ProductImage(p.image()),
                 ),
                 const SizedBox(height: 6),
                 Text(tr(c.name),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11, color: C.text, fontWeight: FontWeight.w600)),
+                    style: TextStyle(fontSize: 11, color: C.text, fontWeight: FontWeight.w600)),
               ]),
             ),
           );
@@ -459,7 +456,7 @@ class _Perks extends StatelessWidget {
               const SizedBox(height: 8),
               T(a, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
               const SizedBox(height: 2),
-              Text(b, maxLines: 2, style: const TextStyle(fontSize: 11, color: C.sub)),
+              Text(b, maxLines: 2, style: TextStyle(fontSize: 11, color: C.sub)),
             ]),
           ),
         );

@@ -199,7 +199,7 @@ class _ChatScreenState extends State<ChatScreen> {
       body: Column(children: [
         Expanded(
           child: _error != null
-              ? Center(child: Text(_error!, style: const TextStyle(color: C.danger)))
+              ? Center(child: Text(_error!, style: TextStyle(color: C.danger)))
               : _msgs.isEmpty
                   ? EmptyState(Icons.waving_hand_outlined, 'Салом! Чӣ хизмат?',
                       'Дар бораи андоза, фармоиш ё расонидан нависед — мо ба зудӣ ҷавоб медиҳем.')
@@ -241,7 +241,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   width: 50,
                   height: 50,
                   decoration: BoxDecoration(color: C.primary, borderRadius: BorderRadius.circular(12)),
-                  child: const Icon(Icons.send_rounded, color: C.onPrimary),
+                  child: Icon(Icons.send_rounded, color: C.onPrimary),
                 ),
               ),
             ]),
@@ -279,7 +279,7 @@ class _ChatScreenState extends State<ChatScreen> {
             if ('${m['body'] ?? ''}'.isNotEmpty) Text('${m['body']}', style: const TextStyle(fontSize: 15, height: 1.35)),
             const SizedBox(height: 4),
             Row(mainAxisSize: MainAxisSize.min, children: [
-              Text(fmtDate('${m['created_at']}').split(' ').last, style: const TextStyle(fontSize: 10, color: C.muted)),
+              Text(fmtDate('${m['created_at']}').split(' ').last, style: TextStyle(fontSize: 10, color: C.muted)),
               if (mine) ...[
                 const SizedBox(width: 4),
                 Icon(pending ? Icons.schedule_rounded : (m['read_at'] != null ? Icons.done_all_rounded : Icons.done_rounded),
@@ -355,9 +355,9 @@ class ChatPhotoState extends State<ChatPhoto> {
         width: 220,
         height: 220,
         child: _failed
-            ? const ColoredBox(color: C.surface, child: Icon(Icons.broken_image_outlined, color: C.muted))
+            ? ColoredBox(color: C.surface, child: Icon(Icons.broken_image_outlined, color: C.muted))
             : u == null
-                ? const ColoredBox(
+                ? ColoredBox(
                     color: C.surface,
                     child: Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: C.primary))))
                 : GestureDetector(
@@ -366,7 +366,7 @@ class ChatPhotoState extends State<ChatPhoto> {
                       imageUrl: u,
                       cacheKey: widget.path, // пайванд иваз мешавад, акс як бор бор мешавад
                       fit: BoxFit.cover,
-                      errorWidget: (_, __, ___) => const ColoredBox(color: C.surface, child: Icon(Icons.broken_image_outlined, color: C.muted)),
+                      errorWidget: (_, __, ___) => ColoredBox(color: C.surface, child: Icon(Icons.broken_image_outlined, color: C.muted)),
                     ),
                   ),
       ),

@@ -182,7 +182,7 @@ class _ConfettiState extends State<Confetti> with SingleTickerProviderStateMixin
       speed: 380 + r.nextDouble() * 520,
       spin: (r.nextDouble() - 0.5) * 14,
       size: 5 + r.nextDouble() * 7,
-      color: const [C.primary, Color(0xFFE8D3A8), C.cognac, Color(0xFFF3ECE1), C.primary2][i % 5],
+      color: [C.primary, Color(0xFFE8D3A8), C.cognac, Color(0xFFF3ECE1), C.primary2][i % 5],
       round: r.nextBool(),
     );
   });

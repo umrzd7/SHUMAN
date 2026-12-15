@@ -179,11 +179,11 @@ class _AdminStockState extends State<AdminStock> {
           Expanded(
             child: Text('${p['name']}', style: const TextStyle(fontWeight: FontWeight.w800)),
           ),
-          if (p['active'] == false) const Padding(padding: EdgeInsets.only(right: 6), child: Pill('пинҳон', color: C.muted)),
+          if (p['active'] == false) Padding(padding: EdgeInsets.only(right: 6), child: Pill('пинҳон', color: C.muted)),
           Text('$total дона', style: TextStyle(color: total == 0 ? C.danger : C.sub, fontSize: 12)),
         ]),
         const SizedBox(height: 8),
-        if (ctrls.isEmpty) const Text('Ранг ё андоза нест — маҳсулотро таҳрир кунед.', style: TextStyle(color: C.sub, fontSize: 12)),
+        if (ctrls.isEmpty) Text('Ранг ё андоза нест — маҳсулотро таҳрир кунед.', style: TextStyle(color: C.sub, fontSize: 12)),
         if (ctrls.isNotEmpty)
           StockTable(
             colors: colors,

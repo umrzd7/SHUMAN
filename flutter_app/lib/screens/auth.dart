@@ -205,7 +205,7 @@ class _LoginScreenState extends State<LoginScreen> {
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
                 color: C.surface, shape: BoxShape.circle, border: Border.all(color: C.borderFocus)),
-            child: Image.asset('assets/images/logo_light.png'),
+            child: Image.asset(C.logo),
           ),
         ),
         const SizedBox(height: 16),
@@ -231,7 +231,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   'sent' => 'Мактубро кушоед ва пайвандро пахш кунед, баъд ворид шавед.',
                   _ => 'Ба ҳисоби SHUMAN-и худ ворид шавед',
                 },
-                style: const TextStyle(color: C.sub),
+                style: TextStyle(color: C.sub),
                 align: TextAlign.center),
           ]),
         ),
@@ -269,7 +269,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ? const SizedBox(width: double.infinity, height: 12)
                 : Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text(_error!, style: const TextStyle(color: C.danger)),
+                    child: Text(_error!, style: TextStyle(color: C.danger)),
                   ),
           ),
           PrimaryButton('Пароли нав гузоштан', _submit, busy: _busy, icon: Icons.check_rounded),
@@ -277,14 +277,14 @@ class _LoginScreenState extends State<LoginScreen> {
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             TextButton(
               onPressed: _busy ? null : () => _run(() => _sendReset(_resetEmail)),
-              child: T('Рамзро боз фиристодан', style: const TextStyle(color: C.primary)),
+              child: T('Рамзро боз фиристодан', style: TextStyle(color: C.primary)),
             ),
             TextButton(
               onPressed: () => setState(() {
                 _mode = 'login';
                 _error = null;
               }),
-              child: T('Бозгашт', style: const TextStyle(color: C.sub)),
+              child: T('Бозгашт', style: TextStyle(color: C.sub)),
             ),
           ]),
         ] else ...[
@@ -309,12 +309,12 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(height: 14),
             Row(children: [
-              const Expanded(child: Divider(color: C.border)),
+              Expanded(child: Divider(color: C.border)),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: T('ё бо почта', style: const TextStyle(fontSize: 12, color: C.sub)),
+                child: T('ё бо почта', style: TextStyle(fontSize: 12, color: C.sub)),
               ),
-              const Expanded(child: Divider(color: C.border)),
+              Expanded(child: Divider(color: C.border)),
             ]),
             const SizedBox(height: 14),
           ],
@@ -365,7 +365,7 @@ class _LoginScreenState extends State<LoginScreen> {
               alignment: Alignment.centerRight,
               child: TextButton(
                 onPressed: () => setState(() => _mode = 'forgot'),
-                child: T('Паролро фаромӯш кардед?', style: const TextStyle(color: C.primary)),
+                child: T('Паролро фаромӯш кардед?', style: TextStyle(color: C.primary)),
               ),
             ),
           AnimatedSize(
@@ -374,7 +374,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ? const SizedBox(width: double.infinity, height: 8)
                 : Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text(_error!, style: const TextStyle(color: C.danger)),
+                    child: Text(_error!, style: TextStyle(color: C.danger)),
                   ),
           ),
           PrimaryButton(
@@ -391,7 +391,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 _error = null;
               }),
               child: T(_mode == 'login' ? 'Ҳисоб надоред? Бақайдгирӣ' : 'Ҳисоб доред? Ворид шавед',
-                  style: const TextStyle(color: C.primary)),
+                  style: TextStyle(color: C.primary)),
             ),
           ),
         ],
@@ -438,7 +438,7 @@ class _AccountScreenState extends State<AccountScreen> {
     return Scaffold(
       appBar: AppBar(title: T('Маълумоти ман')),
       body: ListView(padding: const EdgeInsets.all(18), children: [
-        Text(s.email, style: const TextStyle(color: C.sub)),
+        Text(s.email, style: TextStyle(color: C.sub)),
         const SizedBox(height: 14),
         TextField(controller: _name, maxLength: 80, decoration: InputDecoration(labelText: tr('Ному насаб'), counterText: '')),
         const SizedBox(height: 12),
@@ -496,7 +496,7 @@ class _AccountScreenState extends State<AccountScreen> {
               content: T('Дархост ба мағоза фиристода мешавад. Ҳисоб ва маълумоти шумо дар давоми 30 рӯз нест карда мешаванд.'),
               actions: [
                 TextButton(onPressed: () => Navigator.pop(c, false), child: T('Бекор')),
-                TextButton(onPressed: () => Navigator.pop(c, true), child: T('Тасдиқ', style: const TextStyle(color: C.danger))),
+                TextButton(onPressed: () => Navigator.pop(c, true), child: T('Тасдиқ', style: TextStyle(color: C.danger))),
               ],
             ),
           );

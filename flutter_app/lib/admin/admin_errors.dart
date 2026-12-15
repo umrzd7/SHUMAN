@@ -67,7 +67,7 @@ class _AdminErrorsState extends State<AdminErrors> {
         title: const Text('Хатогиҳои барнома'),
         actions: [
           if (_rows.isNotEmpty)
-            IconButton(onPressed: _clear, tooltip: 'Тоза кардан', icon: const Icon(Icons.delete_sweep_outlined, color: C.danger)),
+            IconButton(onPressed: _clear, tooltip: 'Тоза кардан', icon: Icon(Icons.delete_sweep_outlined, color: C.danger)),
         ],
       ),
       body: AdminLoad(
@@ -101,14 +101,14 @@ class _AdminErrorsState extends State<AdminErrors> {
                               Clipboard.setData(ClipboardData(text: '${r['place']} · ${r['platform']} ${r['version']}\n${r['message']}'));
                               toast(context, 'Нусха гирифта шуд');
                             },
-                            icon: const Icon(Icons.copy_rounded, size: 18, color: C.sub),
+                            icon: Icon(Icons.copy_rounded, size: 18, color: C.sub),
                           ),
                         ]),
                         Text('${r['platform']} · v${r['version']} · ${adminDate(r['created_at'])}',
-                            style: const TextStyle(color: C.sub, fontSize: 11)),
+                            style: TextStyle(color: C.sub, fontSize: 11)),
                         const SizedBox(height: 6),
                         Text('${r['message']}', maxLines: 8, overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 12, color: C.text)),
+                            style: TextStyle(fontSize: 12, color: C.text)),
                       ]),
                     );
                   },

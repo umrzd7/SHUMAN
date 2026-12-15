@@ -17,6 +17,7 @@ import 'admin_errors.dart';
 import 'admin_orders.dart';
 import 'admin_products.dart';
 import 'admin_promos.dart';
+import 'admin_report.dart';
 import 'admin_settings.dart';
 import 'admin_staff.dart';
 import 'admin_stock.dart';
@@ -116,7 +117,7 @@ class _AdminHomeState extends State<AdminHome> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Панели админ'),
-        actions: [IconButton(onPressed: () => _load(), icon: const Icon(Icons.refresh_rounded, color: C.primary))],
+        actions: [IconButton(onPressed: () => _load(), icon: Icon(Icons.refresh_rounded, color: C.primary))],
       ),
       body: AdminLoad(
         loading: _loading,
@@ -126,8 +127,8 @@ class _AdminHomeState extends State<AdminHome> {
           color: C.primary,
           onRefresh: () => _load(silent: true),
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 6, 16, 40), children: [
-            Text('SHUMAN · ${roleLabels[s.role] ?? 'Админ'}', style: const TextStyle(color: C.sub, fontSize: 14)),
-            Text(s.email, style: const TextStyle(color: C.muted, fontSize: 12)),
+            Text('SHUMAN · ${roleLabels[s.role] ?? 'Админ'}', style: TextStyle(color: C.sub, fontSize: 14)),
+            Text(s.email, style: TextStyle(color: C.muted, fontSize: 12)),
             const SizedBox(height: 14),
             _periodChips(),
             const SizedBox(height: 12),
@@ -162,7 +163,7 @@ class _AdminHomeState extends State<AdminHome> {
               _warn(Icons.bug_report_outlined, '$_errors хатогӣ дар барнома дар 7 рӯз', () => _open(const AdminErrors())),
             ],
             const SizedBox(height: 16),
-            _SalesChart(List<Map<String, dynamic>>.from(
+            SalesChart(List<Map<String, dynamic>>.from(
                 ((_st['daily'] as List?) ?? []).map((e) => Map<String, dynamic>.from(e as Map)))),
             const SizedBox(height: 12),
             _topProducts(),
@@ -215,13 +216,13 @@ class _AdminHomeState extends State<AdminHome> {
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(value,
-                      style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: C.primary, height: 1.1)),
+                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: C.primary, height: 1.1)),
                 ),
               ),
               Icon(icon, size: 18, color: highlight ? C.primary : C.muted),
             ]),
             const SizedBox(height: 2),
-            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: C.sub)),
+            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: C.sub)),
           ]),
         ),
       ),
@@ -240,7 +241,7 @@ class _AdminHomeState extends State<AdminHome> {
           Icon(icon, color: C.danger),
           const SizedBox(width: 10),
           Expanded(child: Text(text, style: const TextStyle(fontSize: 13))),
-          const Icon(Icons.chevron_right_rounded, color: C.sub),
+          Icon(Icons.chevron_right_rounded, color: C.sub),
         ]),
       ),
     );
@@ -259,7 +260,7 @@ class _AdminHomeState extends State<AdminHome> {
             child: Row(children: [
               Expanded(child: Text('${(t as Map)['name']}', maxLines: 1, overflow: TextOverflow.ellipsis)),
               Text('${asInt(t['qty'])} дона · ${money(asInt(t['value']))}',
-                  style: const TextStyle(color: C.sub, fontSize: 12)),
+                  style: TextStyle(color: C.sub, fontSize: 12)),
             ]),
           ),
       ]),
@@ -269,6 +270,7 @@ class _AdminHomeState extends State<AdminHome> {
   Widget _menu(int newOrders) {
     final items = <(IconData, String, String, Widget, int)>[
       (Icons.receipt_long_outlined, 'Фармоишҳо', 'Ҳолат, пардохт, занг', const AdminOrders(), newOrders),
+      (Icons.insights_rounded, 'Ҳисоботи моҳона', 'Фурӯш, пул, муқоиса бо моҳи гузашта', const AdminReport(), 0),
       (Icons.checkroom, 'Маҳсулот', 'Илова, таҳрир, нарх, акс', const AdminProducts(), 0),
       (Icons.inventory_2_outlined, 'Анбор', 'Миқдори ҳар ранг ва андоза', const AdminStock(), 0),
       (Icons.category_outlined, 'Категорияҳо', 'Хомӯш кардан, ном, тартиб', const AdminCategories(), 0),
@@ -286,7 +288,7 @@ class _AdminHomeState extends State<AdminHome> {
       clipBehavior: Clip.antiAlias,
       child: Column(children: [
         for (var i = 0; i < items.length; i++) ...[
-          if (i > 0) const Divider(height: 1, color: C.border),
+          if (i > 0) Divider(height: 1, color: C.border),
           InkWell(
             onTap: () => _open(items[i].$4),
             child: Padding(
@@ -302,7 +304,7 @@ class _AdminHomeState extends State<AdminHome> {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(items[i].$2, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                    Text(items[i].$3, style: const TextStyle(color: C.sub, fontSize: 12)),
+                    Text(items[i].$3, style: TextStyle(color: C.sub, fontSize: 12)),
                   ]),
                 ),
                 if (items[i].$5 > 0)
@@ -310,9 +312,9 @@ class _AdminHomeState extends State<AdminHome> {
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(color: C.primary, borderRadius: BorderRadius.circular(10)),
                     child: Text('${items[i].$5}',
-                        style: const TextStyle(color: C.onPrimary, fontSize: 12, fontWeight: FontWeight.w800)),
+                        style: TextStyle(color: C.onPrimary, fontSize: 12, fontWeight: FontWeight.w800)),
                   ),
-                const Icon(Icons.chevron_right_rounded, color: C.sub),
+                Icon(Icons.chevron_right_rounded, color: C.sub),
               ]),
             ),
           ),
@@ -323,14 +325,14 @@ class _AdminHomeState extends State<AdminHome> {
 }
 
 /// Графики сутунии фурӯш (бе китобхонаи иловагӣ).
-class _SalesChart extends StatelessWidget {
+class SalesChart extends StatelessWidget {
   final List<Map<String, dynamic>> daily;
-  const _SalesChart(this.daily);
+  const SalesChart(this.daily, {super.key});
 
   @override
   Widget build(BuildContext context) {
     if (daily.isEmpty) {
-      return const CardBox(
+      return CardBox(
         child: Text('Дар ин давра фармоиш набуд — график пас аз фармоишҳо пайдо мешавад.',
             style: TextStyle(color: C.sub, fontSize: 13)),
       );
@@ -343,7 +345,7 @@ class _SalesChart extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           const Expanded(child: Text('Фурӯш', style: TextStyle(fontWeight: FontWeight.w800))),
-          Text(money(total), style: const TextStyle(color: C.primary, fontWeight: FontWeight.w700)),
+          Text(money(total), style: TextStyle(color: C.primary, fontWeight: FontWeight.w700)),
         ]),
         const SizedBox(height: 12),
         SizedBox(
@@ -362,7 +364,7 @@ class _SalesChart extends StatelessWidget {
                       builder: (_, v, __) => Container(
                         height: math.max(3, 110 * v),
                         decoration: BoxDecoration(
-                          gradient: const LinearGradient(
+                          gradient: LinearGradient(
                               colors: [C.primary, C.cognac], begin: Alignment.topCenter, end: Alignment.bottomCenter),
                           borderRadius: BorderRadius.circular(3),
                         ),
@@ -375,9 +377,9 @@ class _SalesChart extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Row(children: [
-          Text('${shown.first['day']}', style: const TextStyle(fontSize: 10, color: C.muted)),
+          Text('${shown.first['day']}', style: TextStyle(fontSize: 10, color: C.muted)),
           const Spacer(),
-          Text('${shown.last['day']}', style: const TextStyle(fontSize: 10, color: C.muted)),
+          Text('${shown.last['day']}', style: TextStyle(fontSize: 10, color: C.muted)),
         ]),
       ]),
     );
@@ -442,14 +444,14 @@ class _WorkerHomeState extends State<WorkerHome> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Панели корманд'),
-        actions: [IconButton(onPressed: _load, icon: const Icon(Icons.refresh_rounded, color: C.primary))],
+        actions: [IconButton(onPressed: _load, icon: Icon(Icons.refresh_rounded, color: C.primary))],
       ),
       body: RefreshIndicator(
         color: C.primary,
         onRefresh: _load,
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 6, 16, 40), children: [
-          const Text('SHUMAN · Корманд', style: TextStyle(color: C.sub, fontSize: 14)),
-          Text(s.email, style: const TextStyle(color: C.muted, fontSize: 12)),
+          Text('SHUMAN · Корманд', style: TextStyle(color: C.sub, fontSize: 14)),
+          Text(s.email, style: TextStyle(color: C.muted, fontSize: 12)),
           const SizedBox(height: 14),
           for (final it in items)
             Padding(
@@ -475,7 +477,7 @@ class _WorkerHomeState extends State<WorkerHome> {
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(it.$2, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                        Text(it.$3, style: const TextStyle(color: C.sub, fontSize: 12)),
+                        Text(it.$3, style: TextStyle(color: C.sub, fontSize: 12)),
                       ]),
                     ),
                     if (it.$5 > 0)
@@ -483,16 +485,16 @@ class _WorkerHomeState extends State<WorkerHome> {
                         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                         decoration: BoxDecoration(color: C.primary, borderRadius: BorderRadius.circular(12)),
                         child: Text('${it.$5}',
-                            style: const TextStyle(color: C.onPrimary, fontWeight: FontWeight.w800, fontSize: 12)),
+                            style: TextStyle(color: C.onPrimary, fontWeight: FontWeight.w800, fontSize: 12)),
                       ),
                     const SizedBox(width: 6),
-                    const Icon(Icons.chevron_right_rounded, color: C.sub),
+                    Icon(Icons.chevron_right_rounded, color: C.sub),
                   ]),
                 ),
               ),
             ),
           const SizedBox(height: 8),
-          const Text('Маҳсулот, нархҳо, анбор ва танзимотро танҳо админ иваз мекунад.',
+          Text('Маҳсулот, нархҳо, анбор ва танзимотро танҳо админ иваз мекунад.',
               style: TextStyle(fontSize: 12, color: C.muted)),
         ]),
       ),

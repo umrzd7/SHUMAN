@@ -121,7 +121,7 @@ class _AdminBannersState extends State<AdminBanners> {
           onRefresh: _load,
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
             Text('Ҳозир дар саҳифаи асосӣ: $live баннер. Баннерҳои шумо пеш аз баннерҳои худкор (коллексия, тахфиф, расонидан) меоянд.',
-                style: const TextStyle(color: C.sub, fontSize: 12)),
+                style: TextStyle(color: C.sub, fontSize: 12)),
             const SizedBox(height: 12),
             if (_rows.isEmpty)
               const EmptyState(Icons.campaign_outlined, 'Баннер нест',
@@ -143,13 +143,13 @@ class _AdminBannersState extends State<AdminBanners> {
       Row(children: [
         Pill(st, color: isLive ? C.success : C.muted, filled: isLive),
         const SizedBox(width: 6),
-        const Icon(Icons.visibility_outlined, size: 14, color: C.sub),
+        Icon(Icons.visibility_outlined, size: 14, color: C.sub),
         const SizedBox(width: 3),
-        Text('${asInt(b['impressions'])}', style: const TextStyle(color: C.sub, fontSize: 12)),
+        Text('${asInt(b['impressions'])}', style: TextStyle(color: C.sub, fontSize: 12)),
         const SizedBox(width: 10),
-        const Icon(Icons.touch_app_outlined, size: 14, color: C.sub),
+        Icon(Icons.touch_app_outlined, size: 14, color: C.sub),
         const SizedBox(width: 3),
-        Text('${asInt(b['clicks'])}', style: const TextStyle(color: C.sub, fontSize: 12)),
+        Text('${asInt(b['clicks'])}', style: TextStyle(color: C.sub, fontSize: 12)),
         const Spacer(),
         IconButton(
           visualDensity: VisualDensity.compact,
@@ -216,7 +216,7 @@ class BannerPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final g = BannerKit.gradient('${row['style'] ?? ''}');
+    final g = C.tones(BannerKit.gradient('${row['style'] ?? ''}'));
     final cta = _v('cta_label');
     return Container(
       height: compact ? 150 : 190,
@@ -234,18 +234,18 @@ class BannerPreview extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(border: Border.all(color: C.borderFocus), borderRadius: BorderRadius.circular(6)),
                 child: Text(_v('badge').toUpperCase(),
-                    maxLines: 1, style: const TextStyle(fontSize: 9, letterSpacing: 1.3, color: C.primary, fontWeight: FontWeight.w600)),
+                    maxLines: 1, style: TextStyle(fontSize: 9, letterSpacing: 1.3, color: C.primary, fontWeight: FontWeight.w600)),
               ),
             const SizedBox(height: 6),
             Text(_v('title'), maxLines: 2, overflow: TextOverflow.ellipsis, style: serifStyle(compact ? 22 : 26, height: 1.05)),
             const SizedBox(height: 4),
-            Text(_v('subtitle'), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: C.sub)),
+            Text(_v('subtitle'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: C.sub)),
             if (cta.isNotEmpty && !compact) ...[
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(color: C.primary, borderRadius: BorderRadius.circular(7)),
-                child: Text(cta, style: const TextStyle(color: C.onPrimary, fontSize: 12, fontWeight: FontWeight.w700)),
+                child: Text(cta, style: TextStyle(color: C.onPrimary, fontSize: 12, fontWeight: FontWeight.w700)),
               ),
             ],
           ]),
@@ -268,19 +268,19 @@ class _TemplateGallery extends StatelessWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Padding(padding: const EdgeInsets.all(16), child: BannerPreview(row: t.toRow())),
           ListTile(
-            leading: const Icon(Icons.flash_on_rounded, color: C.primary),
+            leading: Icon(Icons.flash_on_rounded, color: C.primary),
             title: const Text('Ҳозир нашр кардан'),
             onTap: () => Navigator.pop(ctx, 'now'),
           ),
           if (d != null)
             ListTile(
-              leading: const Icon(Icons.event_available_outlined, color: C.primary),
+              leading: Icon(Icons.event_available_outlined, color: C.primary),
               title: Text('Бо сана: ${adminDate(d.$1.toIso8601String(), time: false)} – ${adminDate(d.$2.toIso8601String(), time: false)}'),
-              subtitle: const Text('Худаш пайдо мешавад ва худаш нест мешавад', style: TextStyle(color: C.sub, fontSize: 12)),
+              subtitle: Text('Худаш пайдо мешавад ва худаш нест мешавад', style: TextStyle(color: C.sub, fontSize: 12)),
               onTap: () => Navigator.pop(ctx, 'scheduled'),
             ),
           ListTile(
-            leading: const Icon(Icons.edit_note_rounded, color: C.primary),
+            leading: Icon(Icons.edit_note_rounded, color: C.primary),
             title: const Text('Ҳамчун лоиҳа (аввал таҳрир мекунам)'),
             onTap: () => Navigator.pop(ctx, 'draft'),
           ),
@@ -413,7 +413,7 @@ class _BannerEditorState extends State<BannerEditor> with SingleTickerProviderSt
     return Scaffold(
       appBar: AppBar(
         title: const Text('Таҳрири баннер'),
-        actions: [IconButton(onPressed: _delete, icon: const Icon(Icons.delete_outline_rounded, color: C.danger))],
+        actions: [IconButton(onPressed: _delete, icon: Icon(Icons.delete_outline_rounded, color: C.danger))],
       ),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
         BannerPreview(row: _r, lang: lang),
@@ -445,7 +445,7 @@ class _BannerEditorState extends State<BannerEditor> with SingleTickerProviderSt
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(colors: s.value),
+                    gradient: LinearGradient(colors: C.tones(s.value)),
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: _r['style'] == s.key ? C.primary : C.border, width: _r['style'] == s.key ? 2 : 1),
                   ),
@@ -482,7 +482,7 @@ class _BannerEditorState extends State<BannerEditor> with SingleTickerProviderSt
           value: _r['status'] == 'published',
           activeThumbColor: C.primary,
           title: const Text('Нашр шудааст'),
-          subtitle: const Text('Хомӯш — лоиҳа, мизоҷон намебинанд', style: TextStyle(color: C.sub, fontSize: 12)),
+          subtitle: Text('Хомӯш — лоиҳа, мизоҷон намебинанд', style: TextStyle(color: C.sub, fontSize: 12)),
           onChanged: (v) => setState(() {
             _r['status'] = v ? 'published' : 'draft';
             _r['active'] = true;

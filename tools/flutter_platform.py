@@ -31,6 +31,9 @@ def patch(path, fn):
 def manifest(s):
     if "android.permission.INTERNET" not in s:
         s = s.replace("<application", '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
+    # хабарҳо дар телефон (Android 13+ иҷозат мепурсад)
+    if "POST_NOTIFICATIONS" not in s:
+        s = s.replace("<application", '<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application', 1)
     s = re.sub(r'android:label="[^"]*"', 'android:label="SHUMAN"', s, count=1)
     # Нусхаи эҳтиётии Android калидҳои рамзгузориро барқарор намекунад → пас аз барқарорсозии телефон
     # анбори рамзгузоришуда вайрон мешуд. Нусхаи эҳтиётиро хомӯш мекунем (сессия аз нав ворид шуда мешавад).
@@ -66,6 +69,12 @@ if (keystorePropertiesFile.exists()) {
 
 def gradle_kts(s):
     s = re.sub(r'applicationId\s*=\s*"[^"]*"', 'applicationId = "tj.shuman.app"', s)
+    # flutter_local_notifications: Android 7.0+ (API 24)
+    s = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = maxOf(flutter.minSdkVersion, 24)', s)
+    # flutter_local_notifications ба desugaring ниёз дорад
+    if "isCoreLibraryDesugaringEnabled" not in s:
+        s = s.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true", 1)
+        s = s.rstrip() + '\n\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
     if "keystoreProperties" not in s:
         s = s.replace("android {", SIGN_KTS + "\nandroid {", 1)
         s = s.replace("    buildTypes {", '''    signingConfigs {

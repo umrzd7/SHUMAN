@@ -121,7 +121,7 @@ class _AdminStaffState extends State<AdminStaff> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 const Text('Илова кардани корманд', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 4),
-                const Text('Корманд аввал бояд дар барнома бо ҳамин почта сабт шавад ва почтаашро тасдиқ кунад '
+                Text('Корманд аввал бояд дар барнома бо ҳамин почта сабт шавад ва почтаашро тасдиқ кунад '
                     '(ё бо Google ворид шавад).',
                     style: TextStyle(fontSize: 12, color: C.sub)),
                 const SizedBox(height: 12),
@@ -186,13 +186,13 @@ class _AdminStaffState extends State<AdminStaff> {
                 const SizedBox(height: 4),
                 Wrap(spacing: 6, runSpacing: 4, children: [
                   Pill(roleLabels[role] ?? role, filled: true),
-                  if (suspended) const Pill('таваққуф', color: C.danger),
+                  if (suspended) Pill('таваққуф', color: C.danger),
                 ]),
               ]),
             ),
             if (canTouch)
               PopupMenuButton<String>(
-                icon: const Icon(Icons.more_vert_rounded, color: C.sub),
+                icon: Icon(Icons.more_vert_rounded, color: C.sub),
                 color: C.surface2,
                 onSelected: (v) => _action(v, r),
                 itemBuilder: (_) => [
@@ -201,19 +201,19 @@ class _AdminStaffState extends State<AdminStaff> {
                   if (owner && role == 'super_admin')
                     const PopupMenuItem(value: 'to_worker', child: Text('Корманд кардан')),
                   PopupMenuItem(value: 'suspend', child: Text(suspended ? 'Аз таваққуф баровардан' : 'Таваққуф (муваққатан)')),
-                  const PopupMenuItem(value: 'revoke', child: Text('Гирифтани нақш', style: TextStyle(color: C.danger))),
+                  PopupMenuItem(value: 'revoke', child: Text('Гирифтани нақш', style: TextStyle(color: C.danger))),
                 ],
               ),
           ]),
           if (role != 'owner') ...[
             const SizedBox(height: 8),
-            Text(roleHints[role] ?? '', style: const TextStyle(fontSize: 12, color: C.sub)),
+            Text(roleHints[role] ?? '', style: TextStyle(fontSize: 12, color: C.sub)),
           ],
           if ('${r['granted_by_email'] ?? ''}'.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text('Дод: ${r['granted_by_email']} · ${adminDate(r['granted_at'], time: false)}',
-                  style: const TextStyle(fontSize: 11, color: C.muted)),
+                  style: TextStyle(fontSize: 11, color: C.muted)),
             ),
         ]),
       ),
@@ -268,7 +268,7 @@ class _RoleOption extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(roleLabels[role]!, style: const TextStyle(fontWeight: FontWeight.w800)),
               const SizedBox(height: 2),
-              Text(roleHints[role]!, style: const TextStyle(fontSize: 12, color: C.sub)),
+              Text(roleHints[role]!, style: TextStyle(fontSize: 12, color: C.sub)),
             ]),
           ),
         ]),

@@ -213,7 +213,7 @@ class _OrderRow extends StatelessWidget {
               const SizedBox(width: 8),
               Pill(statusName(status), color: statusColor(status), filled: true),
               const Spacer(),
-              Text(money(asInt(o['total'])), style: const TextStyle(color: C.primary, fontWeight: FontWeight.w800)),
+              Text(money(asInt(o['total'])), style: TextStyle(color: C.primary, fontWeight: FontWeight.w800)),
             ]),
             const SizedBox(height: 6),
             Text('${c['name'] ?? ''} · ${o['phone'] ?? c['phone'] ?? ''}',
@@ -222,9 +222,9 @@ class _OrderRow extends StatelessWidget {
             Row(children: [
               Expanded(
                 child: Text('${o['city'] ?? ''} · ${items.length} мавқеъ · ${adminDate(o['created_at'])}',
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: C.sub)),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: C.sub)),
               ),
-              if (paid) const Pill('пардохт шуд', color: C.success),
+              if (paid) Pill('пардохт шуд', color: C.success),
               // занги фаврӣ аз рӯйхат — бе кушодани фармоиш
               if ('${o['phone'] ?? ''}'.replaceAll(RegExp(r'\D'), '').length >= 9)
                 Padding(
@@ -236,7 +236,7 @@ class _OrderRow extends StatelessWidget {
                       width: 34,
                       height: 34,
                       decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(17)),
-                      child: const Icon(Icons.phone_rounded, size: 18, color: C.primary),
+                      child: Icon(Icons.phone_rounded, size: 18, color: C.primary),
                     ),
                   ),
                 ),
@@ -367,7 +367,7 @@ class _AdminOrderDetailsState extends State<AdminOrderDetails> {
             if (o != null)
               IconButton(
                 tooltip: 'Нусха',
-                icon: const Icon(Icons.copy_rounded, color: C.primary),
+                icon: Icon(Icons.copy_rounded, color: C.primary),
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: _text(o)));
                   toast(context, 'Нусха гирифта шуд');
@@ -396,9 +396,9 @@ class _AdminOrderDetailsState extends State<AdminOrderDetails> {
         Row(children: [
           Pill(statusName(status), color: statusColor(status), filled: true),
           const SizedBox(width: 8),
-          Text(adminDate(o['created_at']), style: const TextStyle(color: C.sub, fontSize: 12)),
+          Text(adminDate(o['created_at']), style: TextStyle(color: C.sub, fontSize: 12)),
           const Spacer(),
-          if (_busy) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: C.primary)),
+          if (_busy) SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: C.primary)),
         ]),
         const SizedBox(height: 14),
         // ------------------------------------------------ мизоҷ
@@ -406,9 +406,9 @@ class _AdminOrderDetailsState extends State<AdminOrderDetails> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${c['name'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
             const SizedBox(height: 4),
-            SelectableText(phone, style: const TextStyle(color: C.primary)),
+            SelectableText(phone, style: TextStyle(color: C.primary)),
             const SizedBox(height: 4),
-            Text('${o['city'] ?? c['city'] ?? ''} · ${c['address'] ?? ''}', style: const TextStyle(color: C.sub)),
+            Text('${o['city'] ?? c['city'] ?? ''} · ${c['address'] ?? ''}', style: TextStyle(color: C.sub)),
             if ('${c['comment'] ?? ''}'.isNotEmpty) ...[
               const SizedBox(height: 6),
               Text('Шарҳ: ${c['comment']}', style: const TextStyle(fontStyle: FontStyle.italic)),
@@ -446,13 +446,13 @@ class _AdminOrderDetailsState extends State<AdminOrderDetails> {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('${(it as Map)['name']}', style: const TextStyle(fontWeight: FontWeight.w600)),
                       Text('${Catalog.colorName('${it['color']}')} · ${it['size']} · ${asInt(it['qty'])} × ${money(asInt(it['unit_price']))}',
-                          style: const TextStyle(color: C.sub, fontSize: 12)),
+                          style: TextStyle(color: C.sub, fontSize: 12)),
                     ]),
                   ),
                   Text(money(asInt(it['line_total']))),
                 ]),
               ),
-            const Divider(color: C.border, height: 20),
+            Divider(color: C.border, height: 20),
             _sum('Маҳсулот', asInt(o['subtotal'])),
             if (asInt(o['discount']) > 0) _sum('Тахфиф (${o['promo']})', -asInt(o['discount'])),
             _sum('Расонидан', asInt(o['delivery'])),
@@ -502,8 +502,8 @@ class _AdminOrderDetailsState extends State<AdminOrderDetails> {
                 onPressed: () async {
                   if (await confirmDialog(context, 'Пардохтро бекор кунем?', 'Маҳсулот ба анбор бармегардад.')) _pay(0);
                 },
-                icon: const Icon(Icons.undo_rounded, color: C.danger),
-                label: const Text('Бекор кардани пардохт', style: TextStyle(color: C.danger)),
+                icon: Icon(Icons.undo_rounded, color: C.danger),
+                label: Text('Бекор кардани пардохт', style: TextStyle(color: C.danger)),
               ),
           ]),
         // ------------------------------------------------ таърих
@@ -516,7 +516,7 @@ class _AdminOrderDetailsState extends State<AdminOrderDetails> {
                 Expanded(
                   child: Text(
                       '${statusName('${h['to_status']}')} · ${adminDate(h['created_at'])}${'${h['actor_email'] ?? ''}'.isEmpty ? '' : ' · ${h['actor_email']}'}',
-                      style: const TextStyle(fontSize: 12, color: C.sub)),
+                      style: TextStyle(fontSize: 12, color: C.sub)),
                 ),
               ]),
           ]),
@@ -529,7 +529,7 @@ class _AdminOrderDetailsState extends State<AdminOrderDetails> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(children: [
-        Expanded(child: Text(label, style: bold ? st : const TextStyle(color: C.sub))),
+        Expanded(child: Text(label, style: bold ? st : TextStyle(color: C.sub))),
         Text(v < 0 ? '−${money(-v)}' : money(v), style: st),
       ]),
     );

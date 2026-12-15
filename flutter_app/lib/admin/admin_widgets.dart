@@ -53,9 +53,9 @@ Future<bool> confirmDialog(BuildContext context, String title, String body, {Str
     builder: (ctx) => AlertDialog(
       backgroundColor: C.surface,
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-      content: Text(body, style: const TextStyle(color: C.sub, height: 1.4)),
+      content: Text(body, style: TextStyle(color: C.sub, height: 1.4)),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Не', style: TextStyle(color: C.sub))),
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('Не', style: TextStyle(color: C.sub))),
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: danger ? C.dangerFill : C.primary),
           onPressed: () => Navigator.pop(ctx, true),
@@ -110,7 +110,7 @@ class AdminSection extends StatelessWidget {
         Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: 0.2)),
         if (sub != null) ...[
           const SizedBox(height: 3),
-          Text(sub!, style: const TextStyle(fontSize: 12, color: C.sub)),
+          Text(sub!, style: TextStyle(fontSize: 12, color: C.sub)),
         ],
         const SizedBox(height: 10),
         for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: 10), children[i]],
@@ -122,20 +122,20 @@ class AdminSection extends StatelessWidget {
 /// Тамғаи хурди ранга (ҳолат, «фаъол» ва ғ.).
 class Pill extends StatelessWidget {
   final String text;
-  final Color color;
+  final Color? color; // бе он — ранги асосӣ
   final bool filled;
-  const Pill(this.text, {super.key, this.color = C.primary, this.filled = false});
+  const Pill(this.text, {super.key, this.color, this.filled = false});
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: filled ? color.withValues(alpha: 0.22) : Colors.transparent,
-        border: Border.all(color: color.withValues(alpha: 0.7)),
+        color: filled ? (color ?? C.primary).withValues(alpha: 0.22) : Colors.transparent,
+        border: Border.all(color: (color ?? C.primary).withValues(alpha: 0.7)),
         borderRadius: BorderRadius.circular(6),
       ),
-      child: Text(text, style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w700)),
+      child: Text(text, style: TextStyle(fontSize: 11, color: color ?? C.primary, fontWeight: FontWeight.w700)),
     );
   }
 }
@@ -160,15 +160,15 @@ class AdminLoad extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (loading) return const Center(child: CircularProgressIndicator(color: C.primary));
+    if (loading) return Center(child: CircularProgressIndicator(color: C.primary));
     if (error != null) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(28),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.cloud_off_rounded, size: 40, color: C.danger),
+            Icon(Icons.cloud_off_rounded, size: 40, color: C.danger),
             const SizedBox(height: 12),
-            Text(error!, textAlign: TextAlign.center, style: const TextStyle(color: C.sub)),
+            Text(error!, textAlign: TextAlign.center, style: TextStyle(color: C.sub)),
             const SizedBox(height: 16),
             GhostButton('Боз кӯшиш', onRetry, icon: Icons.refresh_rounded),
           ]),
@@ -277,7 +277,7 @@ class StockTable extends StatelessWidget {
           TableRow(children: [
             const SizedBox(height: 26),
             for (final z in sizes)
-              Center(child: Text(z, style: const TextStyle(color: C.sub, fontSize: 12, fontWeight: FontWeight.w700))),
+              Center(child: Text(z, style: TextStyle(color: C.sub, fontSize: 12, fontWeight: FontWeight.w700))),
           ]),
           for (final c in colors)
             TableRow(children: [

@@ -124,21 +124,21 @@ class _AdminCustomersState extends State<AdminCustomers> {
           CircleAvatar(
             backgroundColor: C.accentSoft,
             child: Text(_initial(name.isNotEmpty ? name : '${r['email'] ?? ''}'),
-                style: const TextStyle(color: C.primary, fontWeight: FontWeight.w800)),
+                style: TextStyle(color: C.primary, fontWeight: FontWeight.w800)),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(name.isEmpty ? 'бе ном' : name, style: TextStyle(fontWeight: FontWeight.w700, color: name.isEmpty ? C.muted : C.text)),
               Text('${r['email'] ?? ''}${phone.isEmpty ? '' : ' · $phone'}',
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.sub, fontSize: 12)),
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.sub, fontSize: 12)),
               Text('аз ${adminDate(r['created_at'], time: false)}${r['last_order'] == null ? '' : ' · охирин фармоиш ${adminDate(r['last_order'], time: false)}'}',
-                  style: const TextStyle(color: C.muted, fontSize: 11)),
+                  style: TextStyle(color: C.muted, fontSize: 11)),
             ]),
           ),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text(money(asInt(r['orders_value'])), style: const TextStyle(color: C.primary, fontWeight: FontWeight.w700)),
-            Text('$orders фармоиш', style: const TextStyle(color: C.sub, fontSize: 11)),
+            Text(money(asInt(r['orders_value'])), style: TextStyle(color: C.primary, fontWeight: FontWeight.w700)),
+            Text('$orders фармоиш', style: TextStyle(color: C.sub, fontSize: 11)),
           ]),
         ]),
       ),
@@ -158,22 +158,22 @@ class _AdminCustomersState extends State<AdminCustomers> {
           ListTile(
             title: Text('${r['name'] ?? ''}'.trim().isEmpty ? '${r['email']}' : '${r['name']}',
                 style: const TextStyle(fontWeight: FontWeight.w800)),
-            subtitle: Text('${r['email']}', style: const TextStyle(color: C.sub)),
+            subtitle: Text('${r['email']}', style: TextStyle(color: C.sub)),
           ),
           if (digits.isNotEmpty) ...[
             ListTile(
-              leading: const Icon(Icons.phone_outlined, color: C.primary),
+              leading: Icon(Icons.phone_outlined, color: C.primary),
               title: Text('Занг · +$digits'),
               onTap: () => launchUrl(Uri.parse('tel:+$digits')),
             ),
             ListTile(
-              leading: const Icon(Icons.chat_outlined, color: C.primary),
+              leading: Icon(Icons.chat_outlined, color: C.primary),
               title: const Text('WhatsApp'),
               onTap: () => launchUrl(Uri.parse('https://wa.me/$digits'), mode: LaunchMode.externalApplication),
             ),
           ],
           ListTile(
-            leading: const Icon(Icons.copy_rounded, color: C.primary),
+            leading: Icon(Icons.copy_rounded, color: C.primary),
             title: const Text('Нусхаи почта'),
             onTap: () {
               Clipboard.setData(ClipboardData(text: '${r['email']}'));

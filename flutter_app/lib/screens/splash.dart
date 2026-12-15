@@ -59,11 +59,11 @@ class _SplashGateState extends State<SplashGate> with TickerProviderStateMixin {
             child: Material(
               type: MaterialType.transparency,
               child: Container(
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [C.surface2, C.bg, Color(0xFF0A0907)],
+                  colors: [C.surface2, C.bg, C.tone(const Color(0xFF0A0907))],
                 ),
               ),
               child: Stack(children: [
@@ -85,7 +85,7 @@ class _SplashGateState extends State<SplashGate> with TickerProviderStateMixin {
                             border: Border.all(color: C.borderFocus),
                             boxShadow: const [BoxShadow(color: Color(0x40C29B61), blurRadius: 40, spreadRadius: -8)],
                           ),
-                          child: Image.asset('assets/images/logo_light.png', width: 72, height: 72),
+                          child: Image.asset(C.logo, width: 72, height: 72),
                         ),
                       ),
                     ),
@@ -106,7 +106,7 @@ class _SplashGateState extends State<SplashGate> with TickerProviderStateMixin {
                     FadeTransition(
                       opacity: tag,
                       child: Text(tr('ЛИБОСИ МАРДОНА  ·  ДУШАНБЕ'),
-                          style: const TextStyle(fontSize: 11, color: C.sub, letterSpacing: 3.2, fontWeight: FontWeight.w500)),
+                          style: TextStyle(fontSize: 11, color: C.sub, letterSpacing: 3.2, fontWeight: FontWeight.w500)),
                     ),
                     const SizedBox(height: 34),
                     Container(

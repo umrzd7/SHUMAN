@@ -135,7 +135,7 @@ class _AdminProductsState extends State<AdminProducts> {
                 ),
               ),
               const SizedBox(width: 8),
-              Text('${list.length}', style: const TextStyle(color: C.sub)),
+              Text('${list.length}', style: TextStyle(color: C.sub)),
               const SizedBox(width: 6),
             ]),
           ),
@@ -187,21 +187,21 @@ class _AdminProductsState extends State<AdminProducts> {
               Text('${r['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 2),
               Text('${Catalog.categoryName('${r['category']}')} · ${colors.length} ранг · ${toList(r['sizes']).length} андоза',
-                  style: const TextStyle(color: C.sub, fontSize: 12)),
+                  style: TextStyle(color: C.sub, fontSize: 12)),
               const SizedBox(height: 4),
               Row(children: [
-                Text(money(asInt(r['price'])), style: const TextStyle(color: C.primary, fontWeight: FontWeight.w700)),
+                Text(money(asInt(r['price'])), style: TextStyle(color: C.primary, fontWeight: FontWeight.w700)),
                 if (asInt(r['old_price']) > 0) ...[
                   const SizedBox(width: 6),
                   Text(money(asInt(r['old_price'])),
-                      style: const TextStyle(color: C.muted, fontSize: 12, decoration: TextDecoration.lineThrough)),
+                      style: TextStyle(color: C.muted, fontSize: 12, decoration: TextDecoration.lineThrough)),
                 ],
                 const Spacer(),
-                if (!active) ...[const Pill('пинҳон', color: C.muted), const SizedBox(width: 6)],
+                if (!active) ...[Pill('пинҳон', color: C.muted), const SizedBox(width: 6)],
                 Builder(builder: (_) {
                   final n = _stock['${r['id']}'] ?? 0;
                   return n <= 0
-                      ? const Pill('тамом', color: C.danger, filled: true)
+                      ? Pill('тамом', color: C.danger, filled: true)
                       : Pill('$n дона', color: n <= 5 ? const Color(0xFFD9B26F) : C.sub);
                 }),
               ]),
@@ -460,7 +460,7 @@ class _ProductEditorState extends State<ProductEditor> {
           title: Text(_isNew ? 'Маҳсулоти нав' : 'Таҳрири маҳсулот'),
           actions: [
             if (!_isNew)
-              IconButton(onPressed: _delete, tooltip: 'Нест кардан', icon: const Icon(Icons.delete_outline_rounded, color: C.danger)),
+              IconButton(onPressed: _delete, tooltip: 'Нест кардан', icon: Icon(Icons.delete_outline_rounded, color: C.danger)),
           ],
         ),
         body: _loading || _error != null
@@ -540,7 +540,7 @@ class _ProductEditorState extends State<ProductEditor> {
                       value: _active,
                       activeThumbColor: C.primary,
                       title: const Text('Дар мағоза нишон додан'),
-                      subtitle: const Text('Хомӯш — маҳсулот пинҳон мешавад, аммо нест намешавад',
+                      subtitle: Text('Хомӯш — маҳсулот пинҳон мешавад, аммо нест намешавад',
                           style: TextStyle(color: C.sub, fontSize: 12)),
                       onChanged: (v) => setState(() {
                         _active = v;
@@ -550,7 +550,7 @@ class _ProductEditorState extends State<ProductEditor> {
                     AdminField(_sort, 'Тартиб (рақами хурд — аввал)', number: true),
                   ]),
                   if (!_isNew)
-                    Text('ID: ${_row['id']}', style: const TextStyle(color: C.muted, fontSize: 11)),
+                    Text('ID: ${_row['id']}', style: TextStyle(color: C.muted, fontSize: 11)),
                 ]),
               ),
         bottomNavigationBar: _loading || _error != null
@@ -576,19 +576,19 @@ class _ProductEditorState extends State<ProductEditor> {
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(_image.isEmpty ? 'Акс нест — расми пешфарз нишон дода мешавад' : 'Акси худатон',
-              style: const TextStyle(color: C.sub, fontSize: 12)),
+              style: TextStyle(color: C.sub, fontSize: 12)),
           const SizedBox(height: 10),
           GhostButton(_uploading ? 'Бор мешавад $_uploadDone / $_uploadTotal…' : 'Интихоби аксҳо',
               _uploading ? null : () => _pickImage(), icon: Icons.photo_library_outlined),
           const SizedBox(height: 4),
-          const Text('Якчанд аксро якбора интихоб кардан мумкин аст', style: TextStyle(color: C.muted, fontSize: 11)),
+          Text('Якчанд аксро якбора интихоб кардан мумкин аст', style: TextStyle(color: C.muted, fontSize: 11)),
           if (_image.isNotEmpty)
             TextButton(
               onPressed: () => setState(() {
                 _image = '';
                 _dirty = true;
               }),
-              child: const Text('Хориҷ кардани акс', style: TextStyle(color: C.danger)),
+              child: Text('Хориҷ кардани акс', style: TextStyle(color: C.danger)),
             ),
         ]),
       ),
@@ -597,7 +597,7 @@ class _ProductEditorState extends State<ProductEditor> {
 
   Widget _gallery() {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Аксҳои иловагӣ (мизоҷ варақ мезанад)', style: TextStyle(color: C.sub, fontSize: 12)),
+      Text('Аксҳои иловагӣ (мизоҷ варақ мезанад)', style: TextStyle(color: C.sub, fontSize: 12)),
       const SizedBox(height: 8),
       SizedBox(
         height: 84,
@@ -708,7 +708,7 @@ class _ProductEditorState extends State<ProductEditor> {
               _dirty = true;
             });
           },
-          icon: const Icon(Icons.add_circle_outline, color: C.primary),
+          icon: Icon(Icons.add_circle_outline, color: C.primary),
         ),
       ]),
     ]);
@@ -716,7 +716,7 @@ class _ProductEditorState extends State<ProductEditor> {
 
   Widget _stockGrid() {
     if (_colors.isEmpty || _sizes.isEmpty) {
-      return const Text('Аввал ранг ва андоза интихоб кунед.', style: TextStyle(color: C.sub));
+      return Text('Аввал ранг ва андоза интихоб кунед.', style: TextStyle(color: C.sub));
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       StockTable(
@@ -738,7 +738,7 @@ class _ProductEditorState extends State<ProductEditor> {
         },
       ),
       const SizedBox(height: 6),
-      const Text('Ба номи ранг ламс кунед — ҳамаи андозаҳоро якбора пур мекунад.',
+      Text('Ба номи ранг ламс кунед — ҳамаи андозаҳоро якбора пур мекунад.',
           style: TextStyle(color: C.muted, fontSize: 11)),
     ]);
   }

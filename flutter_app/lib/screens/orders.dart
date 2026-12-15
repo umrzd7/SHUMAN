@@ -46,7 +46,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
               onAction: () => Navigator.pushReplacementNamed(context, '/login', arguments: '/orders'))
           : s.orders.isEmpty
               ? (s.loadingOrders
-                  ? const Center(child: CircularProgressIndicator(color: C.primary))
+                  ? Center(child: CircularProgressIndicator(color: C.primary))
                   : EmptyState(Icons.receipt_long_outlined, 'Ҳоло фармоиш нест',
                       'Пас аз харид фармоишҳои шумо ва ҳолати онҳо дар ин ҷо нишон дода мешаванд.',
                       action: 'Ба каталог', onAction: () {
@@ -86,7 +86,7 @@ class _OrderCard extends StatelessWidget {
             _StatusBadge(o),
           ]),
           const SizedBox(height: 6),
-          Text('${fmtDate(o.createdAt)} · ${o.count} ${tr('дона')}', style: const TextStyle(fontSize: 12, color: C.sub)),
+          Text('${fmtDate(o.createdAt)} · ${o.count} ${tr('дона')}', style: TextStyle(fontSize: 12, color: C.sub)),
           const SizedBox(height: 12),
           Row(children: [
             for (var j = 0; j < customerSteps.length; j++)
@@ -122,7 +122,7 @@ class _OrderCard extends StatelessWidget {
                       style: TextStyle(fontSize: 10, color: j == idx && !o.stopped ? C.primary : C.sub)),
                   if (o.steps[customerSteps[j]] != null)
                     Text(o.steps[customerSteps[j]]!.split(' ').last,
-                        style: const TextStyle(fontSize: 9, color: C.muted)),
+                        style: TextStyle(fontSize: 9, color: C.muted)),
                 ]),
               ),
           ]),
@@ -130,9 +130,9 @@ class _OrderCard extends StatelessWidget {
           Row(children: [
             Expanded(
               child: Text(o.paymentStatus == 'paid' ? tr('✅ Пардохт шуд') : tr('Пардохт ҳангоми гирифтан'),
-                  style: const TextStyle(fontSize: 12, color: C.sub)),
+                  style: TextStyle(fontSize: 12, color: C.sub)),
             ),
-            Text(money(o.total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17, color: C.primary)),
+            Text(money(o.total), style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17, color: C.primary)),
           ]),
         ]),
       ),
@@ -149,7 +149,7 @@ class _OrderCard extends StatelessWidget {
         initialChildSize: 0.7,
         builder: (_, sc) => ListView(controller: sc, padding: const EdgeInsets.fromLTRB(20, 0, 20, 30), children: [
           Text('№ ${o.number}', style: serifStyle(28)),
-          Text(fmtDate(o.createdAt), style: const TextStyle(color: C.sub)),
+          Text(fmtDate(o.createdAt), style: TextStyle(color: C.sub)),
           const SizedBox(height: 14),
           for (final it in o.items)
             Padding(
@@ -162,7 +162,7 @@ class _OrderCard extends StatelessWidget {
                     height: 52,
                     child: '${it['image_url'] ?? ''}'.isNotEmpty
                         ? ProductImage('${it['image_url']}')
-                        : const ColoredBox(color: C.photoBg, child: Icon(Icons.checkroom, color: C.muted, size: 20)),
+                        : ColoredBox(color: C.photoBg, child: Icon(Icons.checkroom, color: C.muted, size: 20)),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -171,21 +171,21 @@ class _OrderCard extends StatelessWidget {
                     Text(tr('${it['name'] ?? ''}'),
                         maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
                     Text('${Catalog.colorName('${it['color']}')} · ${it['size']} × ${it['qty']}',
-                        style: const TextStyle(fontSize: 12, color: C.sub)),
+                        style: TextStyle(fontSize: 12, color: C.sub)),
                   ]),
                 ),
                 Text(money(asInt(it['line_total'] ?? (asInt(it['unit_price']) * asInt(it['qty'])))),
                     style: const TextStyle(fontWeight: FontWeight.w700)),
               ]),
             ),
-          const Divider(color: C.border, height: 24),
+          Divider(color: C.border, height: 24),
           _l('Маҳсулот', money(o.subtotal)),
           if (o.discount > 0) _l('${tr('Тахфиф')} (${o.promo})', '−${money(o.discount)}'),
           _l('Расонидан', o.delivery == 0 ? tr('Ройгон') : money(o.delivery)),
           _l('Ҳамагӣ', money(o.total), bold: true),
           const SizedBox(height: 14),
-          Text('${o.customer['name'] ?? ''} · ${o.customer['phone'] ?? ''}', style: const TextStyle(color: C.sub)),
-          Text('${tr('${o.customer['city'] ?? ''}')}, ${o.customer['address'] ?? ''}', style: const TextStyle(color: C.sub)),
+          Text('${o.customer['name'] ?? ''} · ${o.customer['phone'] ?? ''}', style: TextStyle(color: C.sub)),
+          Text('${tr('${o.customer['city'] ?? ''}')}, ${o.customer['address'] ?? ''}', style: TextStyle(color: C.sub)),
           const SizedBox(height: 18),
           Row(children: [
             Expanded(

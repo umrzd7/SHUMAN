@@ -16,7 +16,32 @@ class CatalogTab extends StatefulWidget {
 
 class _CatalogTabState extends State<CatalogTab> {
   final _q = TextEditingController();
+  final _focus = FocusNode();
   String _sort = 'popular';
+  late final Store _store;
+
+  @override
+  void initState() {
+    super.initState();
+    _store = context.read<Store>();
+    _store.searchFocus.addListener(_focusSearch);
+    _focus.addListener(() => setState(() {}));
+  }
+
+  void _focusSearch() {
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
+  void _search(String q) {
+    _q.text = q;
+    _q.selection = TextSelection.collapsed(offset: q.length);
+    _store.addRecentSearch(q);
+    _focus.unfocus();
+    setState(() {});
+  }
 
   static const _sorts = {
     'popular': 'Маъмул',
@@ -28,6 +53,8 @@ class _CatalogTabState extends State<CatalogTab> {
 
   @override
   void dispose() {
+    _store.searchFocus.removeListener(_focusSearch);
+    _focus.dispose();
     _q.dispose();
     super.dispose();
   }
@@ -61,6 +88,119 @@ class _CatalogTabState extends State<CatalogTab> {
     return [...list.where((p) => !s.soldOut(p.id)), ...list.where((p) => s.soldOut(p.id))];
   }
 
+  Widget _suggestions(Store s) {
+    final q = _q.text.trim().toLowerCase();
+    if (q.isNotEmpty) {
+      final hits = s.products
+          .where((p) => '${p.name} ${tr(p.name)} ${Catalog.categoryName(p.category)}'.toLowerCase().contains(q))
+          .take(5)
+          .toList();
+      if (hits.isEmpty) return const SizedBox(width: double.infinity);
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+        child: CardBox(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(children: [
+            for (final p in hits)
+              InkWell(
+                onTap: () {
+                  s.addRecentSearch(_q.text);
+                  _focus.unfocus();
+                  Navigator.pushNamed(context, '/product', arguments: p.id);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  child: Row(children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: SizedBox(width: 40, height: 44, child: ProductImage(p.image())),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        _highlight(tr(p.name), q),
+                        Text(Catalog.categoryName(p.category), style: TextStyle(fontSize: 11, color: C.sub)),
+                      ]),
+                    ),
+                    Text(money(p.price), style: TextStyle(fontWeight: FontWeight.w700, color: C.primary)),
+                    const SizedBox(width: 4),
+                    Icon(Icons.north_west_rounded, size: 16, color: C.muted),
+                  ]),
+                ),
+              ),
+          ]),
+        ),
+      );
+    }
+    final popular = <String>{
+      for (final c in s.shopCategories.take(4)) tr(c.name),
+      if (s.products.any((p) => p.discount > 0)) tr('Тахфиф'),
+      for (final c in s.products.expand((p) => p.colors).toSet().take(3)) Catalog.colorName(c),
+    }.toList();
+    Widget chip(String t, {IconData? icon}) => Padding(
+          padding: const EdgeInsets.only(right: 8, bottom: 8),
+          child: Pressable(
+            onTap: () {
+              if (t == tr('Тахфиф')) {
+                _focus.unfocus();
+                setState(() => s.catTag = 'sale');
+              } else {
+                _search(t);
+              }
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                  color: C.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: C.border)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (icon != null) ...[Icon(icon, size: 15, color: C.sub), const SizedBox(width: 6)],
+                Text(t, style: const TextStyle(fontSize: 13)),
+              ]),
+            ),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (s.recentSearches.isNotEmpty) ...[
+          Row(children: [
+            Expanded(child: T('Охирин ҷустуҷӯҳо', style: TextStyle(fontSize: 12, color: C.sub, fontWeight: FontWeight.w600))),
+            GestureDetector(
+              onTap: s.clearRecentSearches,
+              child: T('Тоза кардан', style: TextStyle(fontSize: 12, color: C.primary)),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Wrap(children: [for (final r in s.recentSearches) chip(r, icon: Icons.history_rounded)]),
+          const SizedBox(height: 4),
+        ],
+        if (popular.isNotEmpty) ...[
+          T('Маъмул', style: TextStyle(fontSize: 12, color: C.sub, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 8),
+          Wrap(children: [for (final p in popular) chip(p, icon: Icons.trending_up_rounded)]),
+        ],
+      ]),
+    );
+  }
+
+  /// Қисми мувофиқи ном ғафс.
+  Widget _highlight(String text, String q) {
+    final i = text.toLowerCase().indexOf(q);
+    final base = TextStyle(fontSize: 14, color: C.text);
+    if (i < 0) return Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: base);
+    return Text.rich(
+      TextSpan(style: base, children: [
+        TextSpan(text: text.substring(0, i)),
+        TextSpan(
+            text: text.substring(i, i + q.length),
+            style: TextStyle(fontWeight: FontWeight.w800, color: C.primary)),
+        TextSpan(text: text.substring(i + q.length)),
+      ]),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = context.watch<Store>();
@@ -82,19 +222,30 @@ class _CatalogTabState extends State<CatalogTab> {
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
           child: TextField(
             controller: _q,
+            focusNode: _focus,
             onChanged: (_) => setState(() {}),
+            onSubmitted: (v) => _search(v.trim()),
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
               hintText: tr('Ҷустуҷӯи либос, ранг, категория…'),
-              prefixIcon: const Icon(Icons.search_rounded, color: C.sub),
+              prefixIcon: Icon(Icons.search_rounded, color: C.sub),
               suffixIcon: _q.text.isEmpty
                   ? null
                   : IconButton(
-                      icon: const Icon(Icons.close_rounded, color: C.sub),
+                      icon: Icon(Icons.close_rounded, color: C.sub),
                       onPressed: () => setState(_q.clear),
                     ),
             ),
           ),
+        ),
+      ),
+      // подсказкаҳо: ҳангоми навиштан — маҳсулоти мувофиқ; майдони холӣ — охирин ва маъмул
+      SliverToBoxAdapter(
+        child: AnimatedSize(
+          duration: normal,
+          curve: ease,
+          alignment: Alignment.topCenter,
+          child: _focus.hasFocus ? _suggestions(s) : const SizedBox(width: double.infinity),
         ),
       ),
       SliverToBoxAdapter(
@@ -124,12 +275,12 @@ class _CatalogTabState extends State<CatalogTab> {
             Expanded(
               child: Text(
                   '${items.length} ${tr('маҳсулот')}${s.catTag.isEmpty ? '' : ' · ${tr(const {'new': 'Навигариҳо', 'hit': 'Хитҳо', 'sale': 'Тахфифҳо'}[s.catTag] ?? '')}'}',
-                  style: const TextStyle(color: C.sub, fontSize: 13)),
+                  style: TextStyle(color: C.sub, fontSize: 13)),
             ),
             if (s.catTag.isNotEmpty)
               IconButton(
                 tooltip: tr('Тоза кардан'),
-                icon: const Icon(Icons.close_rounded, size: 18, color: C.sub),
+                icon: Icon(Icons.close_rounded, size: 18, color: C.sub),
                 onPressed: () => setState(() => s.catTag = ''),
               ),
             PopupMenuButton<String>(
@@ -143,7 +294,7 @@ class _CatalogTabState extends State<CatalogTab> {
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(10)),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.tune_rounded, size: 18, color: C.text),
+                  Icon(Icons.tune_rounded, size: 18, color: C.text),
                   const SizedBox(width: 6),
                   Text(tr(_sorts[_sort]!), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                 ]),

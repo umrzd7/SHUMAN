@@ -81,13 +81,13 @@ class PrimaryButton extends StatelessWidget {
         ),
         alignment: Alignment.center,
         child: busy
-            ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: C.onPrimary))
+            ? SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: C.onPrimary))
             : Row(mainAxisSize: MainAxisSize.min, children: [
                 if (icon != null) ...[Icon(icon, color: C.onPrimary, size: 20), const SizedBox(width: 10)],
                 Flexible(
                   child: Text(tr(label),
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: C.onPrimary, fontSize: 15, fontWeight: FontWeight.w700)),
+                      style: TextStyle(color: C.onPrimary, fontSize: 15, fontWeight: FontWeight.w700)),
                 ),
               ]),
       ),
@@ -99,8 +99,8 @@ class GhostButton extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
   final IconData? icon;
-  final Color color;
-  const GhostButton(this.label, this.onTap, {super.key, this.icon, this.color = C.text});
+  final Color? color; // бе он — ранги матни мавзӯъ
+  const GhostButton(this.label, this.onTap, {super.key, this.icon, this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -111,8 +111,8 @@ class GhostButton extends StatelessWidget {
         decoration: BoxDecoration(border: Border.all(color: C.border), borderRadius: BorderRadius.circular(8)),
         alignment: Alignment.center,
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (icon != null) ...[Icon(icon, color: color, size: 18), const SizedBox(width: 8)],
-          Text(tr(label), style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w600)),
+          if (icon != null) ...[Icon(icon, color: color ?? C.text, size: 18), const SizedBox(width: 8)],
+          Text(tr(label), style: TextStyle(color: color ?? C.text, fontSize: 14, fontWeight: FontWeight.w600)),
         ]),
       ),
     );
@@ -230,7 +230,7 @@ class _FavButtonState extends State<FavButton> {
         child: Container(
           width: widget.size,
           height: widget.size,
-          decoration: const BoxDecoration(color: C.surface, shape: BoxShape.circle,
+          decoration: BoxDecoration(color: C.surface, shape: BoxShape.circle,
               boxShadow: [BoxShadow(color: C.shadow, blurRadius: 6)]),
           child: AnimatedSwitcher(
             duration: fast,
@@ -277,13 +277,13 @@ class ProductCard extends StatelessWidget {
     final out = context.select<Store, bool>((s) => s.soldOut(p.id));
     Widget? tag;
     if (out) {
-      tag = const Badge2('Тамом шуд', C.surface2, C.sub);
+      tag = Badge2('Тамом шуд', C.surface2, C.sub);
     } else if (p.discount > 0) {
       tag = Badge2('−${p.discount}%', C.dangerFill, C.text);
     } else if (p.tags.contains('new')) {
-      tag = const Badge2('НАВ', C.primary, C.onPrimary);
+      tag = Badge2('НАВ', C.primary, C.onPrimary);
     } else if (p.tags.contains('hit')) {
-      tag = const Badge2('ХИТ', C.cognac, C.text);
+      tag = Badge2('ХИТ', C.cognac, C.text);
     }
     return Pressable(
       onTap: () => Navigator.of(context).pushNamed('/product', arguments: p.id),
@@ -293,7 +293,7 @@ class ProductCard extends StatelessWidget {
           DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
-              boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 14, offset: Offset(0, 6))],
+              boxShadow: [BoxShadow(color: C.light ? const Color(0x1F3B2A17) : const Color(0x55000000), blurRadius: 14, offset: const Offset(0, 6))],
             ),
             child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
@@ -325,12 +325,12 @@ class ProductCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 10, 4, 4),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(Catalog.categoryName(p.category), style: const TextStyle(fontSize: 11, color: C.sub), maxLines: 1),
+              Text(Catalog.categoryName(p.category), style: TextStyle(fontSize: 11, color: C.sub), maxLines: 1),
               const SizedBox(height: 2),
               Text(tr(p.name),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.text)),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.text)),
               const SizedBox(height: 3),
               Row(children: [
                 Expanded(child: PriceRow(p)),
@@ -402,11 +402,11 @@ class _OfflineCardState extends State<OfflineCard> {
   Widget build(BuildContext context) => CardBox(
         padding: const EdgeInsets.all(22),
         child: Column(children: [
-          const Icon(Icons.wifi_off_rounded, color: C.primary, size: 40),
+          Icon(Icons.wifi_off_rounded, color: C.primary, size: 40),
           const SizedBox(height: 10),
           T('Интернет нест', style: serifStyle(26), align: TextAlign.center),
           const SizedBox(height: 6),
-          T('Пайвастро санҷед ва боз кӯшиш кунед.', style: const TextStyle(color: C.sub), align: TextAlign.center),
+          T('Пайвастро санҷед ва боз кӯшиш кунед.', style: TextStyle(color: C.sub), align: TextAlign.center),
           const SizedBox(height: 14),
           GhostButton('Боз кӯшиш', _busy
               ? null
@@ -464,20 +464,20 @@ class SectionHeader extends StatelessWidget {
                   width: 34 * v,
                   height: 2,
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(colors: [C.primary, Color(0x00C29B61)]),
+                    gradient: LinearGradient(colors: [C.primary, Color(0x00C29B61)]),
                     borderRadius: BorderRadius.circular(1),
                   ),
                 ),
               ),
-              if (sub != null) T(sub!, style: const TextStyle(fontSize: 12, color: C.sub)),
+              if (sub != null) T(sub!, style: TextStyle(fontSize: 12, color: C.sub)),
             ]),
           ),
           if (action != null)
             TextButton.icon(
               onPressed: onAction,
               iconAlignment: IconAlignment.end,
-              icon: const Icon(Icons.arrow_forward_rounded, size: 16, color: C.primary),
-              label: T(action!, style: const TextStyle(color: C.primary, fontWeight: FontWeight.w600)),
+              icon: Icon(Icons.arrow_forward_rounded, size: 16, color: C.primary),
+              label: T(action!, style: TextStyle(color: C.primary, fontWeight: FontWeight.w600)),
             ),
         ]),
       );
@@ -498,14 +498,14 @@ class EmptyState extends StatelessWidget {
             child: Container(
               width: 108,
               height: 108,
-              decoration: const BoxDecoration(color: C.primarySoft, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: C.primarySoft, shape: BoxShape.circle),
               child: Icon(icon, size: 44, color: C.primary),
             ),
           ),
           const SizedBox(height: 18),
           T(title, style: serifStyle(26), align: TextAlign.center),
           const SizedBox(height: 8),
-          T(sub, style: const TextStyle(fontSize: 14, color: C.sub), align: TextAlign.center),
+          T(sub, style: TextStyle(fontSize: 14, color: C.sub), align: TextAlign.center),
           if (action != null) ...[const SizedBox(height: 22), PrimaryButton(action!, onAction)],
         ]),
       );
@@ -542,7 +542,7 @@ class Counter extends StatelessWidget {
           width: 26,
           child: Text('$value',
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: C.text)),
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: C.text)),
         ),
       );
 }
@@ -593,13 +593,13 @@ void showSizeGuide(BuildContext context, {bool? pants}) {
           T('Ҷадвали андозаҳо', style: serifStyle(26)),
           const SizedBox(height: 12),
           if (pants != true) ...[
-            if (pants == null) T('Футболка, курта, худи, свитер, куртка', style: const TextStyle(color: C.sub, fontSize: 13)),
+            if (pants == null) T('Футболка, курта, худи, свитер, куртка', style: TextStyle(color: C.sub, fontSize: 13)),
             const SizedBox(height: 8),
             table(false),
           ],
           if (pants == null) const SizedBox(height: 20),
           if (pants != false) ...[
-            if (pants == null) T('Шимҳо', style: const TextStyle(color: C.sub, fontSize: 13)),
+            if (pants == null) T('Шимҳо', style: TextStyle(color: C.sub, fontSize: 13)),
             const SizedBox(height: 8),
             table(true),
           ],
@@ -678,7 +678,7 @@ class _ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
               begin: Alignment(t - 1, -0.3),
               end: Alignment(t + 1, 0.3),
               colors: widget.dark
-                  ? const [C.surface, C.surface2, C.surface]
+                  ? [C.surface, C.surface2, C.surface]
                   : const [Color(0xFFE6DFD3), Color(0xFFF5F0E8), Color(0xFFE6DFD3)],
             ),
             borderRadius: widget.radius,

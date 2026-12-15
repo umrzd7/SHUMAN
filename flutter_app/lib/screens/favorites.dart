@@ -20,7 +20,7 @@ class FavoritesTab extends StatelessWidget {
           child: Row(children: [
             Expanded(child: T('Дӯстдоштаҳо', style: serifStyle(32))),
             if (products.isNotEmpty)
-              Text('${products.length} ${tr('дона')}', style: const TextStyle(color: C.sub)),
+              Text('${products.length} ${tr('дона')}', style: TextStyle(color: C.sub)),
           ]),
         ),
       ),

@@ -81,7 +81,7 @@ class _AdminDeliveryState extends State<AdminDelivery> {
         error: _error,
         onRetry: _load,
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
-          const Text('Нархи расонидан аз рӯи шаҳри мизоҷ ҳисоб мешавад. «Ройгон аз» — агар маблағи фармоиш аз он зиёд бошад.',
+          Text('Нархи расонидан аз рӯи шаҳри мизоҷ ҳисоб мешавад. «Ройгон аз» — агар маблағи фармоиш аз он зиёд бошад.',
               style: TextStyle(color: C.sub, fontSize: 12)),
           const SizedBox(height: 10),
           if (_rows.isEmpty) const EmptyState(Icons.local_shipping_outlined, 'Шаҳр нест', 'Аввалин шаҳрро илова кунед.'),
@@ -101,7 +101,7 @@ class _AdminDeliveryState extends State<AdminDelivery> {
                         Text(
                           '${asInt(z['fee']) == 0 ? 'ройгон' : money(asInt(z['fee']))}'
                           '${asInt(z['free_from']) > 0 ? ' · ройгон аз ${money(asInt(z['free_from']))}' : ''}',
-                          style: const TextStyle(color: C.sub, fontSize: 12),
+                          style: TextStyle(color: C.sub, fontSize: 12),
                         ),
                       ]),
                     ),
@@ -207,8 +207,8 @@ class _ZoneFormState extends State<_ZoneForm> {
                 const SizedBox(height: 8),
                 TextButton.icon(
                   onPressed: _delete,
-                  icon: const Icon(Icons.delete_outline_rounded, color: C.danger),
-                  label: const Text('Нест кардан', style: TextStyle(color: C.danger)),
+                  icon: Icon(Icons.delete_outline_rounded, color: C.danger),
+                  label: Text('Нест кардан', style: TextStyle(color: C.danger)),
                 ),
               ],
             ]),

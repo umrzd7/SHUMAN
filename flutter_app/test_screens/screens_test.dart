@@ -21,6 +21,7 @@ import 'package:shuman/admin/admin_home.dart';
 import 'package:shuman/admin/admin_orders.dart';
 import 'package:shuman/admin/admin_products.dart';
 import 'package:shuman/admin/admin_promos.dart';
+import 'package:shuman/admin/admin_report.dart';
 import 'package:shuman/admin/admin_settings.dart';
 import 'package:shuman/admin/admin_staff.dart';
 import 'package:shuman/admin/admin_stock.dart';
@@ -86,6 +87,14 @@ Object? _data(String path, http.Request r) {
     case 'rpc/admin_stats':
       return {
         'orders_total': 42,
+        'placed_value': 21480,
+        'delivered_value': 16220,
+        'customers_new': 12,
+        'top_categories': [
+          {'category': 'tshirts', 'qty': 61},
+          {'category': 'hoodies', 'qty': 27},
+          {'category': 'jackets', 'qty': 9},
+        ],
         'by_status': {'new': 3, 'confirmed': 4, 'shipped': 5, 'delivered': 28, 'cancelled': 2},
         'collected': 18640,
         'avg_order': 512,
@@ -256,7 +265,8 @@ void main() {
   });
 
   Future<void> shot(WidgetTester t, String name, Widget w,
-      {double height = 915, int tab = -1, Future<void> Function(WidgetTester t)? act}) async {
+      {double height = 915, int tab = -1, bool light = false, Future<void> Function(WidgetTester t)? act}) async {
+    C.apply(light: light);
     t.view.physicalSize = Size(412 * 2, height * 2);
     t.view.devicePixelRatio = 2;
     if (tab >= 0) store.tab.value = tab;
@@ -273,6 +283,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 2));
     t.view.resetPhysicalSize();
+    C.apply(light: false);
   }
 
   // ---------------------------------------------------------------- мизоҷ
@@ -293,6 +304,33 @@ void main() {
   testWidgets('07 product', (t) => shot(t, '07_product', ProductScreen(id: store.products[0].id), height: 1600));
   testWidgets('08 login', (t) => shot(t, '08_login', const LoginScreen()));
   testWidgets('09 contacts', (t) => shot(t, '09_contacts', const ContactsScreen()));
+  testWidgets('11 search suggestions', (t) => shot(t, '11_search', const Shell(), tab: 1, act: (t) async {
+        store.addRecentSearch('худи');
+        store.addRecentSearch('куртка сиёҳ');
+        await t.tap(find.byType(TextField).first);
+        for (var i = 0; i < 4; i++) {
+          await t.pump(const Duration(milliseconds: 200));
+        }
+      }));
+  testWidgets('12 search typing', (t) => shot(t, '12_search_typing', const Shell(), tab: 1, act: (t) async {
+        await t.tap(find.byType(TextField).first);
+        await t.enterText(find.byType(TextField).first, 'фут');
+        for (var i = 0; i < 4; i++) {
+          await t.pump(const Duration(milliseconds: 200));
+        }
+      }));
+  testWidgets('13 fullscreen photo', (t) => shot(t, '13_fullscreen', ProductScreen(id: store.products[0].id),
+      act: (t) async {
+        await t.tapAt(const Offset(206, 250));
+        for (var i = 0; i < 4; i++) {
+          await t.pump(const Duration(milliseconds: 200));
+        }
+      }));
+  testWidgets('14 light home', (t) => shot(t, '14_light_home', const Shell(), tab: 0, height: 1500, light: true));
+  testWidgets('15 light catalog', (t) => shot(t, '15_light_catalog', const Shell(), tab: 1, light: true));
+  testWidgets('16 light product', (t) => shot(t, '16_light_product', ProductScreen(id: store.products[1].id), height: 1300, light: true));
+  testWidgets('17 light profile', (t) => shot(t, '17_light_profile', const Shell(), tab: 4, height: 1500, light: true));
+  testWidgets('18 light cart', (t) => shot(t, '18_light_cart', const Shell(), tab: 2, light: true));
   testWidgets('10 product sold out', (t) => shot(t, '10_product_soldout', ProductScreen(id: store.products.last.id)));
 
   // ---------------------------------------------------------------- админ
@@ -311,6 +349,8 @@ void main() {
   testWidgets('31 admin banners', (t) => shot(t, '31_admin_banners', const AdminBanners(), height: 1200));
   testWidgets('32 admin settings', (t) => shot(t, '32_admin_settings', const AdminSettings(), height: 1700));
   testWidgets('33 admin errors', (t) => shot(t, '33_admin_errors', const AdminErrors()));
+  testWidgets('37 admin report', (t) => shot(t, '37_admin_report', const AdminReport(), height: 1700));
+  testWidgets('38 light admin home', (t) => shot(t, '38_light_admin_home', const AdminHome(), height: 1300, light: true));
   testWidgets('35 admin staff', (t) => shot(t, '35_admin_staff', const AdminStaff(), height: 1300));
   testWidgets('36 worker home', (t) => shot(t, '36_worker_home', const WorkerHome()));
   testWidgets('34 admin promo form', (t) => shot(t, '34_admin_promo_form', const AdminPromos(), act: (t) async {

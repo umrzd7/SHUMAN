@@ -10,6 +10,7 @@ import 'banner_kit.dart';
 import 'config.dart';
 import 'i18n.dart';
 import 'models.dart';
+import 'notify.dart';
 import 'screens/auth.dart';
 import 'screens/cart.dart';
 import 'screens/chat.dart';
@@ -24,12 +25,7 @@ import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
-    systemNavigationBarColor: C.bg,
-    systemNavigationBarIconBrightness: Brightness.light,
-  ));
+
   await Future.wait([I18n.load(), Catalog.load(), BannerKit.load()]);
   await Supabase.initialize(
     url: AppConfig.supabaseUrl,
@@ -39,8 +35,13 @@ Future<void> main() async {
       localStorage: SecureSessionStorage(),
     ),
   );
+  await PhoneNotify.init();
+  WidgetsBinding.instance.addObserver(NotifyLifecycle());
   final store = Store();
-  await store.init();
+  await store.init(); // мавзӯъро ҳам аз танзимот мегузорад
+  _systemBars();
+  store.onTheme = _rebuildAll;
+  WidgetsBinding.instance.addObserver(_ThemeWatcher(store));
   // ҳамаи хатогиҳо ба журнал: кашидани экран, ҳамчунин корҳои замина ва шабака
   FlutterError.onError = (d) {
     FlutterError.presentError(d);
@@ -57,7 +58,7 @@ Future<void> main() async {
       ?..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         content: Row(children: [
-          const Icon(Icons.notifications_active_outlined, color: C.primary, size: 20),
+          Icon(Icons.notifications_active_outlined, color: C.primary, size: 20),
           const SizedBox(width: 10),
           Expanded(child: Text(msg)),
         ]),
@@ -66,6 +67,41 @@ Future<void> main() async {
   };
   runApp(ChangeNotifierProvider.value(value: store, child: const ShumanApp()));
   unawaited(store.sync()); // маълумоти нав аз сервер — дар замина, экран интизор намешавад
+}
+
+/// Сатри болои экран ва тугмаҳои поёни Android мувофиқи мавзӯъ.
+void _systemBars() {
+  SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: C.light ? Brightness.dark : Brightness.light,
+    statusBarBrightness: C.light ? Brightness.light : Brightness.dark,
+    systemNavigationBarColor: C.bg,
+    systemNavigationBarIconBrightness: C.light ? Brightness.dark : Brightness.light,
+  ));
+}
+
+/// Мавзӯъ иваз шуд — ҳамаи экранҳо бо рангҳои нав аз нав кашида мешаванд (ҳолат ва саҳифаҳо мемонанд).
+void _rebuildAll() {
+  _systemBars();
+  void visit(Element e) {
+    e.markNeedsBuild();
+    e.visitChildren(visit);
+  }
+
+  WidgetsBinding.instance.rootElement?.visitChildren(visit);
+}
+
+/// «Мисли телефон»: вақте телефон торик/равшан мешавад.
+class _ThemeWatcher with WidgetsBindingObserver {
+  final Store store;
+  _ThemeWatcher(this.store);
+
+  @override
+  void didChangePlatformBrightness() {
+    if (store.themeMode != 'system') return;
+    store.applyTheme();
+    _rebuildAll();
+  }
 }
 
 /// Барои паёмҳое, ки аз ҳар ҷои барнома меоянд (ҳолати фармоиш ва ғ.).
@@ -82,7 +118,7 @@ class ShumanApp extends StatelessWidget {
       title: AppConfig.brand,
       debugShowCheckedModeBanner: false,
       theme: appTheme(),
-      themeMode: ThemeMode.dark,
+      themeMode: ThemeMode.light, // рангҳо аз C (торик ё равшан) — appTheme() худаш интихоб мекунад
       home: const SplashGate(child: Shell()),
       // ҳарфҳои хеле калони телефон тарҳро намешикананд (то 1.2×)
       builder: (context, child) {

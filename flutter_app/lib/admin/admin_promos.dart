@@ -113,7 +113,7 @@ class _AdminPromosState extends State<AdminPromos> {
                               Row(children: [
                                 Text('${r['code']}', style: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1)),
                                 const SizedBox(width: 8),
-                                Text(value, style: const TextStyle(color: C.primary, fontWeight: FontWeight.w700)),
+                                Text(value, style: TextStyle(color: C.primary, fontWeight: FontWeight.w700)),
                               ]),
                               const SizedBox(height: 4),
                               Text(
@@ -122,7 +122,7 @@ class _AdminPromosState extends State<AdminPromos> {
                                   if (asInt(r['min_total']) > 0) 'аз ${money(asInt(r['min_total']))}',
                                   if (r['ends_at'] != null) 'то ${adminDate(r['ends_at'], time: false)}',
                                 ].join(' · '),
-                                style: const TextStyle(color: C.sub, fontSize: 12),
+                                style: TextStyle(color: C.sub, fontSize: 12),
                               ),
                               const SizedBox(height: 4),
                               Pill(st, color: st == 'фаъол' ? C.success : C.muted),
@@ -277,7 +277,7 @@ class _PromoFormState extends State<_PromoForm> {
                   IconButton(
                     tooltip: 'Рамзи тасодуфӣ',
                     onPressed: () => setState(() => _code.text = _randomCode()),
-                    icon: const Icon(Icons.casino_outlined, color: C.primary),
+                    icon: Icon(Icons.casino_outlined, color: C.primary),
                   ),
                 ]),
               const SizedBox(height: 10),
@@ -317,8 +317,8 @@ class _PromoFormState extends State<_PromoForm> {
                 const SizedBox(height: 8),
                 TextButton.icon(
                   onPressed: _delete,
-                  icon: const Icon(Icons.delete_outline_rounded, color: C.danger),
-                  label: const Text('Нест кардан', style: TextStyle(color: C.danger)),
+                  icon: Icon(Icons.delete_outline_rounded, color: C.danger),
+                  label: Text('Нест кардан', style: TextStyle(color: C.danger)),
                 ),
               ],
             ]),

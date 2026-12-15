@@ -128,7 +128,7 @@ class _NavBar extends StatelessWidget {
         height: 72,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(18),
-          boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 24, offset: Offset(0, 8))],
+          boxShadow: [BoxShadow(color: C.light ? const Color(0x263B2A17) : const Color(0x66000000), blurRadius: 24, offset: const Offset(0, 8))],
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(18),
@@ -215,12 +215,12 @@ class _NavBar extends StatelessWidget {
                 width: 46,
                 height: 46,
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
+                  gradient: LinearGradient(
                       begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFD9B57A), C.primary, C.primary2]),
                   borderRadius: BorderRadius.circular(12),
                   boxShadow: [BoxShadow(color: C.primary.withValues(alpha: 0.35), blurRadius: 12, offset: const Offset(0, 3))],
                 ),
-                child: const Icon(Icons.shopping_bag_outlined, color: C.onPrimary, size: 23),
+                child: Icon(Icons.shopping_bag_outlined, color: C.onPrimary, size: 23),
               ),
             ),
           ),

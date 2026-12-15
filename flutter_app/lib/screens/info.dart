@@ -106,19 +106,19 @@ class ContactsScreen extends StatelessWidget {
             height: 120,
             padding: const EdgeInsets.all(28),
             decoration: BoxDecoration(color: C.surface, shape: BoxShape.circle, border: Border.all(color: C.borderFocus)),
-            child: Image.asset('assets/images/logo_light.png'),
+            child: Image.asset(C.logo),
           ),
         ),
         const SizedBox(height: 14),
         Center(child: Text('SHUMAN', style: serifStyle(34).copyWith(letterSpacing: 6))),
         const SizedBox(height: 10),
-        Text(tr(s.setting('about_text')), textAlign: TextAlign.center, style: const TextStyle(color: C.sub, height: 1.5)),
+        Text(tr(s.setting('about_text')), textAlign: TextAlign.center, style: TextStyle(color: C.sub, height: 1.5)),
         const SizedBox(height: 18),
         Container(
           decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: C.border)),
           clipBehavior: Clip.antiAlias,
           child: Column(children: [
-            for (var i = 0; i < rows.length; i++) ...[rows[i], if (i < rows.length - 1) const Divider(height: 1, color: C.border)],
+            for (var i = 0; i < rows.length; i++) ...[rows[i], if (i < rows.length - 1) Divider(height: 1, color: C.border)],
           ]),
         ),
       ]),
@@ -140,10 +140,10 @@ class ContactsScreen extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 T(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                if (sub.isNotEmpty) Text(sub, style: const TextStyle(fontSize: 13, color: C.sub)),
+                if (sub.isNotEmpty) Text(sub, style: TextStyle(fontSize: 13, color: C.sub)),
               ]),
             ),
-            if (onTap != null) const Icon(Icons.chevron_right_rounded, color: C.sub),
+            if (onTap != null) Icon(Icons.chevron_right_rounded, color: C.sub),
           ]),
         ),
       );

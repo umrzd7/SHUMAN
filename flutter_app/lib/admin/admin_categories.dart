@@ -132,7 +132,7 @@ class _AdminCategoriesState extends State<AdminCategories> {
           color: C.primary,
           onRefresh: _load,
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 40), children: [
-            const Text(
+            Text(
               'Хомӯш — категория ва ҳамаи маҳсулоти он аз мизоҷон пинҳон мешавад (масалан, вақте футболка нест). '
               'Категорияе, ки маҳсулот надорад, худаш пинҳон аст.',
               style: TextStyle(color: C.sub, fontSize: 12, height: 1.4),
@@ -177,14 +177,14 @@ class _AdminCategoriesState extends State<AdminCategories> {
                           style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: on ? C.text : C.muted)),
                     ),
                     const SizedBox(width: 6),
-                    const Icon(Icons.edit_outlined, size: 14, color: C.muted),
+                    Icon(Icons.edit_outlined, size: 14, color: C.muted),
                   ]),
                   const SizedBox(height: 4),
                   Row(children: [
                     Pill(visible ? 'дар мағоза' : (on ? 'маҳсулот нест' : 'пинҳон'),
                         color: visible ? C.success : C.muted, filled: visible),
                     const SizedBox(width: 8),
-                    Text('$n маҳсулот', style: const TextStyle(color: C.sub, fontSize: 12)),
+                    Text('$n маҳсулот', style: TextStyle(color: C.sub, fontSize: 12)),
                   ]),
                 ]),
               ),
