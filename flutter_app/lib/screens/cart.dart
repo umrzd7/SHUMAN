@@ -30,6 +30,7 @@ class _CartTabState extends State<CartTab> {
   late final TextEditingController _promo = TextEditingController(text: context.read<Store>().promo);
   String? _promoError;
   bool _checking = false;
+  int? _autoFor;
 
   @override
   void dispose() {
@@ -47,10 +48,11 @@ class _CartTabState extends State<CartTab> {
     setState(() => _checking = true);
     try {
       final amount = await s.checkPromo(_promo.text);
+      if (!mounted) return;
       setState(() => _promoError = null);
-      if (mounted && _promo.text.trim().isNotEmpty) toast(context, '${tr('Рамз қабул шуд')}: −${money(amount)}');
+      if (_promo.text.trim().isNotEmpty) toast(context, '${tr('Рамз қабул шуд')}: −${money(amount)}');
     } catch (e) {
-      setState(() => _promoError = '$e');
+      if (mounted) setState(() => _promoError = '$e');
     } finally {
       if (mounted) setState(() => _checking = false);
     }
@@ -59,8 +61,12 @@ class _CartTabState extends State<CartTab> {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<Store>();
-    if (s.promoStale && s.loggedIn && !_checking) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _applyPromo());
+    // сабад иваз шуд — рамз як бор аз нав санҷида мешавад (на дар ҳар кашидани экран)
+    if (s.promoStale && s.loggedIn && !_checking && _autoFor != s.subtotal) {
+      _autoFor = s.subtotal;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _applyPromo();
+      });
     }
     if (s.cart.isEmpty) {
       return ListView(children: [
@@ -317,13 +323,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               height: 64,
               child: ListView(scrollDirection: Axis.horizontal, children: [
                 for (final i in st.cart)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: SizedBox(width: 56, child: ProductImage(st.byId[i.pid]!.image(i.color))),
+                  if (st.byId[i.pid] case final p?)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: SizedBox(width: 56, child: ProductImage(p.image(i.color))),
+                      ),
                     ),
-                  ),
               ]),
             ),
             _line('Маҳсулот', money(st.subtotal)),
@@ -333,13 +340,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           _section(Icons.person_outline_rounded, 'Гиранда', [
             TextFormField(
               controller: _name,
-              decoration: InputDecoration(labelText: tr('Ному насаб'), prefixIcon: const Icon(Icons.person_outline)),
+              maxLength: 80,
+              decoration: InputDecoration(counterText: '', labelText: tr('Ному насаб'), prefixIcon: const Icon(Icons.person_outline)),
               validator: (v) => req(v, 2),
             ),
             TextFormField(
               controller: _phone,
+              maxLength: 30,
               keyboardType: TextInputType.phone,
               decoration: InputDecoration(
+                  counterText: '',
                   labelText: tr('Рақами телефон'), hintText: '+992 90 123 45 67', prefixIcon: const Icon(Icons.phone_outlined)),
               validator: (v) {
                 final d = (v ?? '').replaceAll(RegExp(r'\D'), '');
@@ -360,14 +370,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ),
             TextFormField(
               controller: _address,
+              maxLength: 300,
               decoration: InputDecoration(
+                  counterText: '',
                   labelText: tr('Суроға (кӯча, хона, ҳуҷра)'), prefixIcon: const Icon(Icons.home_outlined)),
               validator: (v) => req(v, 4),
             ),
             TextFormField(
               controller: _comment,
               maxLines: 2,
+              maxLength: 500,
               decoration: InputDecoration(
+                  counterText: '',
                   labelText: tr('Шарҳ (ихтиёрӣ)'),
                   hintText: tr('Масалан: пас аз соати 18:00 занг занед'),
                   prefixIcon: const Icon(Icons.notes_rounded)),

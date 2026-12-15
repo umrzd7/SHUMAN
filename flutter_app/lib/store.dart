@@ -201,8 +201,11 @@ class Store extends ChangeNotifier {
         return (st == null || !st.isAfter(now)) && (en == null || en.isAfter(now));
       }).toList();
       await _prefs.setString('cache.banners', jsonEncode(banners));
+      final nCart = cart.length, nFavs = favs.length;
       cart.removeWhere((i) => !byId.containsKey(i.pid));
-      favs.removeWhere((f) => !byId.containsKey(f));
+      favs.removeWhere((id) => !byId.containsKey(id));
+      if (cart.length != nCart) await _prefs.setString('cart', jsonEncode(cart.map((e) => e.toJson()).toList()));
+      if (favs.length != nFavs) await _prefs.setString('favs', jsonEncode(favs));
       notifyListeners();
     } catch (e) {
       debugPrint('sync: $e');
@@ -322,7 +325,16 @@ class Store extends ChangeNotifier {
       notifyListeners();
       return promoAmount;
     } on PostgrestException catch (e) {
+      // рамзи нодуруст тоза мешавад — вагарна сабад онро беохир аз нав месанҷад
+      promo = '';
+      promoAmount = 0;
+      promoSubtotal = -1;
+      await _prefs.remove('promo');
+      notifyListeners();
       throw UserError(_promoError(e.message));
+    } catch (e) {
+      if (e is UserError) rethrow;
+      throw UserError(tr('Рамзро санҷидан нашуд. Боз кӯшиш кунед.'));
     }
   }
 
@@ -481,16 +493,33 @@ class Store extends ChangeNotifier {
           event: PostgresChangeEvent.insert,
           schema: 'public',
           table: 'messages',
-          callback: (p) {
-            if (p.newRecord['sender_kind'] != 'staff') return;
-            unawaited(refreshUnread());
-            if (!chatOpen) notice?.call(tr('Ҷавоби нав аз SHUMAN — чатро кушоед'));
-          },
+          callback: (p) => unawaited(_onChatInsert(p.newRecord, uid)),
         )
         .subscribe();
   }
 
+  /// Суҳбатҳое, ки мизоҷашон худи корбар аст. Барои кормандон RLS ҳамаи паёмҳоро медиҳад —
+  /// бе ин санҷиш админ ба ҳар ҷавоби худ ба мизоҷи дигар «ҷавоби нав» мегирифт.
+  final Set<int> _myConvs = {};
+
+  Future<void> _onChatInsert(Map<String, dynamic> m, String uid) async {
+    if (m['sender_kind'] != 'staff' || '${m['sender_id'] ?? ''}' == uid) return;
+    final conv = asInt(m['conversation_id']);
+    if (!_myConvs.contains(conv)) {
+      try {
+        final rows = await db.from('conversations').select('id').eq('id', conv).eq('customer_id', uid);
+        if (rows.isEmpty) return;
+        _myConvs.add(conv);
+      } catch (_) {
+        return;
+      }
+    }
+    unawaited(refreshUnread());
+    if (!chatOpen) notice?.call(tr('Ҷавоби нав аз SHUMAN — чатро кушоед'));
+  }
+
   void _stopRealtime() {
+    _myConvs.clear();
     for (final c in [_ordersChannel, _chatChannel]) {
       if (c != null) unawaited(db.removeChannel(c).then((_) {}, onError: (_) {}));
     }
@@ -528,18 +557,23 @@ class Store extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> pushProfile() async {
-    if (!loggedIn) return;
+  /// true — дар сервер нигоҳ дошта шуд.
+  Future<bool> pushProfile() async {
+    if (!loggedIn) return false;
     try {
       await db.from('profiles').upsert({'id': user!.id, ...profile});
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
-  Future<void> saveProfile(Map<String, String> p) async {
+  Future<bool> saveProfile(Map<String, String> p) async {
     profile = {...profile, ...p};
     await _saveProfileLocal();
-    await pushProfile();
+    final ok = await pushProfile();
     notifyListeners();
+    return ok;
   }
 
   Future<void> _clearPrivate() async {

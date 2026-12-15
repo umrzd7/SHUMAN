@@ -323,8 +323,19 @@ class _ProductScreenState extends State<ProductScreen> {
       toast(context, 'Аввал андозаро интихоб кунед', error: true);
       return;
     }
-    final added = s.addToCart(p.id, _color, _size!, _qty);
-    if (added == 0 && !buy) {
+    // на зиёда аз он чи дар анбор монд (бо назардошти он чи аллакай дар сабад аст)
+    var want = _qty;
+    final stock = s.stockOf(p.id);
+    if (stock != null) {
+      final cap = ((stock['$_color|$_size'] ?? 0) - s.qtyInCart(p.id, _color, _size!)).clamp(0, AppConfig.maxQty);
+      if (want > cap) want = cap;
+    }
+    final added = want > 0 ? s.addToCart(p.id, _color, _size!, want) : 0;
+    if (added > 0 && added < _qty && mounted) {
+      toast(context, tr('Дар анбор ҳамагӣ {} дона').replaceFirst('{}', '${stock?['$_color|$_size'] ?? added}'));
+    }
+    if (_qty > 1 && mounted) setState(() => _qty = 1);
+    if (added == 0 && (!buy || s.qtyInCart(p.id, _color, _size!) == 0)) {
       toast(context, tr('Дар сабад аллакай ҳадди аксар (${AppConfig.maxQty} дона) ё ҳамаи бақия ҳаст'), error: true);
       return;
     }

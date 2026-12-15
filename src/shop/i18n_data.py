@@ -1031,3 +1031,30 @@ for _k, _v in {
         "delivery."),
 }.items():
     TR.setdefault(_k, _v)
+
+# Барқарорсозии парол бо рамз аз почта, хатогиҳои нав (Flutter)
+for _k, _v in {
+    "Пароли нав": ("Новый пароль", "New password"),
+    "Рамз барои пароли нав ба почта меояд": ("Код для нового пароля придёт на почту",
+                                              "A code for your new password will arrive by email"),
+    "Рамз аз почта": ("Код из письма", "Code from email"),
+    "Рамзро аз мактуб нависед": ("Введите код из письма", "Enter the code from the email"),
+    "Рамз нодуруст аст ё мӯҳлаташ гузашт.": ("Код неверный или устарел.", "The code is wrong or has expired."),
+    "Пароли нав гузоштан": ("Установить новый пароль", "Set new password"),
+    "Рамзро боз фиристодан": ("Отправить код ещё раз", "Resend code"),
+    "Бозгашт": ("Назад", "Back"),
+    "Парол иваз шуд": ("Пароль изменён", "Password changed"),
+    "Дар сервер нигоҳ дошта нашуд (интернетро санҷед)": ("Не удалось сохранить на сервере (проверьте интернет)",
+                                                         "Couldn't save to the server (check your internet)"),
+    "Рамзро санҷидан нашуд. Боз кӯшиш кунед.": ("Не удалось проверить код. Попробуйте ещё раз.",
+                                                "Couldn't check the code. Please try again."),
+}.items():
+    TR.setdefault(_k, _v)
+
+for _k, _v in {
+    "Ба {} рамз фиристодем. Рамз ва пароли навро нависед.": (
+        "Мы отправили код на {}. Введите код и новый пароль.",
+        "We sent a code to {}. Enter the code and your new password."),
+    "Расонидан дар {} — {}": ("Доставка: {} — {}", "Delivery in {} — {}"),
+}.items():
+    TEMPLATES.setdefault(_k, _v)

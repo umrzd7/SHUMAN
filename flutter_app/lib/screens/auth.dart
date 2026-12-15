@@ -16,6 +16,9 @@ String authError(Object e) {
   if (e is AuthException) {
     final m = '${e.code ?? ''} ${e.message}'.toLowerCase();
     if (m.contains('invalid') && m.contains('credential')) return tr('Почта ё парол нодуруст аст.');
+    if (m.contains('otp') || (m.contains('token') && (m.contains('expired') || m.contains('invalid')))) {
+      return tr('Рамз нодуруст аст ё мӯҳлаташ гузашт.');
+    }
     if (m.contains('not confirmed')) return tr('Почта ҳанӯз тасдиқ нашудааст. Мактубро дар почта кушоед.');
     if (m.contains('already') && m.contains('regist')) return tr('Ин почта аллакай сабт шудааст. Ворид шавед.');
     if (m.contains('rate') || m.contains('too many')) return tr('Кӯшиш зиёд шуд. Каме дертар боз кӯшиш кунед.');
@@ -40,10 +43,13 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  String _mode = 'login'; // login | signup | forgot | sent
+  String _mode = 'login'; // login | signup | forgot | code | sent
   final _email = TextEditingController();
   final _pass = TextEditingController();
   final _name = TextEditingController();
+  final _code = TextEditingController();
+  String _resetEmail = '';
+  bool _codeOk = false;
   bool _busy = false, _hide = true, _agree = false;
   String? _error;
 
@@ -52,6 +58,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _email.dispose();
     _pass.dispose();
     _name.dispose();
+    _code.dispose();
     super.dispose();
   }
 
@@ -78,17 +85,50 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  /// Барқарорсозӣ бо рамз аз почта: пайванд дар браузер бе калиди барнома (PKCE) кор намекунад,
+  /// рамз бошад дар ҳама дастгоҳҳо (телефон ва Windows) кор мекунад.
+  Future<void> _sendReset(String email) async {
+    await db.auth.resetPasswordForEmail(email);
+    _resetEmail = email;
+    _codeOk = false;
+    _code.clear();
+    _pass.clear();
+    if (mounted) setState(() => _mode = 'code');
+  }
+
+  Future<void> _submitCode() async {
+    final code = _code.text.replaceAll(RegExp(r'\s'), '');
+    if (!RegExp(r'^\d{6,10}$').hasMatch(code)) {
+      setState(() => _error = tr('Рамзро аз мактуб нависед'));
+      return;
+    }
+    final pp = passwordProblem(_pass.text);
+    if (pp != null) {
+      setState(() => _error = pp);
+      return;
+    }
+    await _run(() async {
+      // агар рамз аллакай қабул шуда бошад (масалан, интернет баъд канда шуд) — такрор намекунем
+      if (!_codeOk) {
+        await db.auth.verifyOTP(email: _resetEmail, token: code, type: OtpType.recovery);
+        _codeOk = true;
+      }
+      await db.auth.updateUser(UserAttributes(password: _pass.text));
+      if (!mounted) return;
+      toast(context, 'Парол иваз шуд');
+      _done();
+    });
+  }
+
   Future<void> _submit() async {
+    if (_mode == 'code') return _submitCode();
     final email = _email.text.trim().toLowerCase();
     if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
       setState(() => _error = tr('Почтаи дурустро нависед'));
       return;
     }
     if (_mode == 'forgot') {
-      await _run(() async {
-        await db.auth.resetPasswordForEmail(email, redirectTo: '$_webAuth?mode=recovery&lang=${I18n.lang}');
-        setState(() => _mode = 'sent');
-      });
+      await _run(() => _sendReset(email));
       return;
     }
     if (_mode == 'signup') {
@@ -147,7 +187,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<Store>();
-    if (s.loggedIn && _mode != 'sent') {
+    if (s.loggedIn && _mode != 'sent' && _mode != 'code') {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && ModalRoute.of(context)?.isCurrent == true) _done();
       });
@@ -176,6 +216,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 switch (_mode) {
                   'signup' => 'Ҳисоби нав',
                   'forgot' => 'Барқарор кардани парол',
+                  'code' => 'Пароли нав',
                   'sent' => 'Почтаро санҷед',
                   _ => 'Хуш омадед',
                 },
@@ -185,7 +226,8 @@ class _LoginScreenState extends State<LoginScreen> {
             T(
                 switch (_mode) {
                   'signup' => 'Сабт шавед — фармоишҳо дар ҳамаи дастгоҳҳо',
-                  'forgot' => 'Пайванд барои пароли нав ба почта меояд',
+                  'forgot' => 'Рамз барои пароли нав ба почта меояд',
+                  'code' => tr('Ба {} рамз фиристодем. Рамз ва пароли навро нависед.').replaceFirst('{}', _resetEmail),
                   'sent' => 'Мактубро кушоед ва пайвандро пахш кунед, баъд ворид шавед.',
                   _ => 'Ба ҳисоби SHUMAN-и худ ворид шавед',
                 },
@@ -196,7 +238,56 @@ class _LoginScreenState extends State<LoginScreen> {
         const SizedBox(height: 22),
         if (_mode == 'sent')
           PrimaryButton('Ворид шудан', () => setState(() => _mode = 'login'))
-        else ...[
+        else if (_mode == 'code') ...[
+          TextField(
+            controller: _code,
+            keyboardType: TextInputType.number,
+            autofillHints: const [AutofillHints.oneTimeCode],
+            maxLength: 10,
+            style: const TextStyle(fontSize: 22, letterSpacing: 6, fontWeight: FontWeight.w700),
+            decoration: InputDecoration(
+                labelText: tr('Рамз аз почта'), counterText: '', prefixIcon: const Icon(Icons.pin_outlined)),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _pass,
+            obscureText: _hide,
+            autofillHints: const [AutofillHints.newPassword],
+            onSubmitted: (_) => _submit(),
+            decoration: InputDecoration(
+              labelText: tr('Пароли нав'),
+              prefixIcon: const Icon(Icons.lock_outline),
+              suffixIcon: IconButton(
+                icon: Icon(_hide ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                onPressed: () => setState(() => _hide = !_hide),
+              ),
+            ),
+          ),
+          AnimatedSize(
+            duration: normal,
+            child: _error == null
+                ? const SizedBox(width: double.infinity, height: 12)
+                : Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(_error!, style: const TextStyle(color: C.danger)),
+                  ),
+          ),
+          PrimaryButton('Пароли нав гузоштан', _submit, busy: _busy, icon: Icons.check_rounded),
+          const SizedBox(height: 10),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            TextButton(
+              onPressed: _busy ? null : () => _run(() => _sendReset(_resetEmail)),
+              child: T('Рамзро боз фиристодан', style: const TextStyle(color: C.primary)),
+            ),
+            TextButton(
+              onPressed: () => setState(() {
+                _mode = 'login';
+                _error = null;
+              }),
+              child: T('Бозгашт', style: const TextStyle(color: C.sub)),
+            ),
+          ]),
+        ] else ...[
           // Google: дар телефон (бозгашт тавассути tj.shuman.app://). Дар Windows — танҳо почта.
           if ((_mode == 'login' || _mode == 'signup') && _googleSupported) ...[
             Pressable(
@@ -342,24 +433,31 @@ class _AccountScreenState extends State<AccountScreen> {
       body: ListView(padding: const EdgeInsets.all(18), children: [
         Text(s.email, style: const TextStyle(color: C.sub)),
         const SizedBox(height: 14),
-        TextField(controller: _name, decoration: InputDecoration(labelText: tr('Ному насаб'))),
+        TextField(controller: _name, maxLength: 80, decoration: InputDecoration(labelText: tr('Ному насаб'), counterText: '')),
         const SizedBox(height: 12),
         TextField(
             controller: _phone,
+            maxLength: 30,
             keyboardType: TextInputType.phone,
-            decoration: InputDecoration(labelText: tr('Рақами телефон'))),
+            decoration: InputDecoration(labelText: tr('Рақами телефон'), counterText: '')),
         const SizedBox(height: 12),
-        TextField(controller: _address, decoration: InputDecoration(labelText: tr('Суроға (кӯча, хона, ҳуҷра)'))),
+        TextField(
+            controller: _address,
+            maxLength: 300,
+            decoration: InputDecoration(labelText: tr('Суроға (кӯча, хона, ҳуҷра)'), counterText: '')),
         const SizedBox(height: 16),
         PrimaryButton('Нигоҳ доштан', () async {
           setState(() => _busy = true);
           try {
             await db.auth.updateUser(UserAttributes(data: {'name': _name.text.trim(), 'full_name': _name.text.trim()}));
           } catch (_) {}
-          await s.saveProfile({'name': _name.text.trim(), 'phone': _phone.text.trim(), 'address': _address.text.trim()});
+          final ok =
+              await s.saveProfile({'name': _name.text.trim(), 'phone': _phone.text.trim(), 'address': _address.text.trim()});
           if (mounted) {
             setState(() => _busy = false);
-            toast(context, 'Маълумот нигоҳ дошта шуд');
+            ok
+                ? toast(context, 'Маълумот нигоҳ дошта шуд')
+                : toast(context, 'Дар сервер нигоҳ дошта нашуд (интернетро санҷед)', error: true);
           }
         }, busy: _busy),
         const SizedBox(height: 28),
